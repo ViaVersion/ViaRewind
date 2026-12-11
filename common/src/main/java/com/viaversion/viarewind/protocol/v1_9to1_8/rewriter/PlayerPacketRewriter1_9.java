@@ -44,11 +44,12 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.rewriter.RewriterBase;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_9;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ServerboundPackets1_8;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ServerboundPackets1_9;
-import com.viaversion.viaversion.util.StringUtil;
+import com.viaversion.viaversion.util.SerializerVersion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -488,12 +489,8 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
                 map(Types.BLOCK_POSITION1_8); // Position
                 handler(wrapper -> {
                     for (int i = 0; i < 4; i++) {
-                        final JsonElement json = wrapper.read(Types.COMPONENT);
-                        if (!json.isJsonPrimitive()) {
-                            throw new IllegalStateException("Invalid sign text: " + StringUtil.forLogging(json));
-                        }
-
-                        wrapper.write(Types.STRING, ChatUtil.jsonToLegacy(json));
+                        final TextComponent component = SerializerVersion.V1_8.toComponent(wrapper.read(Types.COMPONENT));
+                        wrapper.write(Types.STRING, component != null ? component.asUnformattedString() : "");
                     }
                 });
             }
