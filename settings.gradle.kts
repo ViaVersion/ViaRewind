@@ -1,5 +1,3 @@
-import de.florianreuth.baseproject.setupViaSubprojects
-
 pluginManagement {
     includeBuild("build-logic")
 }

@@ -1,16 +1,21 @@
+// https://github.com/florianreuth/BaseProject
+
 plugins {
-    `java-library`
+    id("java-library")
 }
 
 group = property("project_group") as String
 version = property("project_version") as String
-description = property("project_description") as String
-
-if (project == rootProject) {
-    (findProperty("project_name") as String?)?.let { base.archivesName = it }
+(findProperty("project_description") as String?)?.let {
+    description = it
 }
 
-// The Kotlin plugin picks up the Java toolchain, so no Kotlin specific configuration is needed
+if (project == rootProject) {
+    (findProperty("project_name") as String?)?.let {
+        base.archivesName = it
+    }
+}
+
 val jvmVersion = (property("jvm_version") as String).toInt()
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(jvmVersion)
@@ -33,7 +38,9 @@ tasks.withType<Javadoc>().configureEach {
 
 tasks.jar {
     val projectName = project.name
-    from("LICENSE") {
-        rename { "LICENSE_$projectName" }
+    from(rootDir.resolve("LICENSE")) {
+        rename {
+            "LICENSE_$projectName"
+        }
     }
 }

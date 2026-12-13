@@ -5,10 +5,8 @@ on:
       - master
       - dev
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   publish:
     if: github.repository_owner == 'ViaVersion'

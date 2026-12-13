@@ -1,5 +1,4 @@
 import com.modrinth.minotaur.TaskModrinthUpload
-import de.florianreuth.baseproject.viaRelease
 
 plugins {
     `java-library`
