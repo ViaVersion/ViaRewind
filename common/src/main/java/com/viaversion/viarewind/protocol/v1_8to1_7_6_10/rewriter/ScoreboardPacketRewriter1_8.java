@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_
 import com.viaversion.viaversion.util.ChatColorUtil;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> {
@@ -208,13 +209,18 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 final String previousVisibility = scoreboard.getTeamNameTagVisibility(team);
                 scoreboard.setTeamNameTagVisibility(team, nameTagVisibility);
                 byte color = wrapper.read(Types.BYTE);
-                if (mode == 2 && scoreboard.getTeamColor(team).get() != color) {
-                    final String sidebar = scoreboard.getColorDependentSidebar().get(color);
-
-                    final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
-                    sidebarPacket.write(Types.BYTE, (byte) 1);
-                    sidebarPacket.write(Types.STRING, sidebar == null ? "" : sidebar);
-                    sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
+                final String username = wrapper.user().getProtocolInfo().getUsername();
+                // Only the team of the player decides which team specific sidebar it sees
+                if (mode == 2 && scoreboard.getTeamColor(team).get() != color && scoreboard.isPlayerInTeam(username, team)) {
+                    final byte previousColor = scoreboard.getTeamColor(team).get();
+                    final String previousSidebar = scoreboard.getColorDependentSidebar().getOrDefault(previousColor, scoreboard.getColorIndependentSidebar());
+                    final String sidebar = scoreboard.getColorDependentSidebar().getOrDefault(color, scoreboard.getColorIndependentSidebar());
+                    if (!Objects.equals(previousSidebar, sidebar)) {
+                        final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
+                        sidebarPacket.write(Types.BYTE, (byte) 1);
+                        sidebarPacket.write(Types.STRING, sidebar == null ? "" : sidebar);
+                        sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
+                    }
                 }
                 scoreboard.setTeamColor(team, color);
 
