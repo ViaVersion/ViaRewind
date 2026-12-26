@@ -53,16 +53,17 @@ public class EntityTracker1_9 extends EntityTrackerBase {
     @Override
     public TrackedEntity removeEntity(int id) {
         // 1.8 clients only dismount first passenger, so dismantle the whole stack
-        final IntList oldPassengers = getPassengers(id);
-        for (Integer passenger : oldPassengers) {
-            final PacketWrapper detach = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_LINK, user());
-            detach.write(Types.INT, passenger); // Attached entity id
-            detach.write(Types.INT, -1); // Holding entity id
-            detach.write(Types.BOOLEAN, false); // Leash
-            detach.scheduleSend(Protocol1_9To1_8.class);
+        final IntList oldPassengers = vehicles.remove(id);
+        if (oldPassengers != null) {
+            for (Integer passenger : oldPassengers) {
+                final PacketWrapper detach = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_LINK, user());
+                detach.write(Types.INT, passenger); // Attached entity id
+                detach.write(Types.INT, -1); // Holding entity id
+                detach.write(Types.BOOLEAN, false); // Leash
+                detach.scheduleSend(Protocol1_9To1_8.class);
+            }
         }
 
-        vehicles.remove(id);
         offsets.remove(id);
         status.remove(id);
         handActive.remove(id);
