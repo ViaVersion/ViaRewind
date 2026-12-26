@@ -17,10 +17,13 @@
  */
 package com.viaversion.viarewind.protocol.v1_9to1_8.storage;
 
+import com.viaversion.viarewind.protocol.v1_9to1_8.Protocol1_9To1_8;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.data.entity.TrackedEntity;
 import com.viaversion.viaversion.api.minecraft.Vector;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_9;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.data.entity.EntityTrackerBase;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
@@ -30,6 +33,8 @@ import com.viaversion.viaversion.libs.fastutil.ints.IntArrayList;
 import com.viaversion.viaversion.libs.fastutil.ints.IntList;
 import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
+import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
+
 import java.util.List;
 import java.util.Map;
 
@@ -47,6 +52,16 @@ public class EntityTracker1_9 extends EntityTrackerBase {
 
     @Override
     public TrackedEntity removeEntity(int id) {
+        // 1.8 clients only dismount first passenger, so dismantle the whole stack
+        final IntList oldPassengers = getPassengers(id);
+        for (Integer passenger : oldPassengers) {
+            final PacketWrapper detach = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_LINK, user());
+            detach.write(Types.INT, passenger); // Attached entity id
+            detach.write(Types.INT, -1); // Holding entity id
+            detach.write(Types.BOOLEAN, false); // Leash
+            detach.scheduleSend(Protocol1_9To1_8.class);
+        }
+
         vehicles.remove(id);
         offsets.remove(id);
         status.remove(id);
