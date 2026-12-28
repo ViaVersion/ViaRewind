@@ -120,7 +120,10 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
             wrapper.passthrough(Types.INT); // Data
 
             // Track entity
-            getObjectTrackerHandler().handle(wrapper);
+            final EntityTypes1_8.EntityType trackedType = objectTypeFromId(wrapper.get(Types.BYTE, 0), wrapper.get(Types.INT, 3));
+            if (trackedType != null) {
+                tracker(wrapper.user()).addEntity(entityId, trackedType);
+            }
             getObjectRewriter(EntityTypes1_8.ObjectType::findById).handle(wrapper);
 
             final int data = wrapper.get(Types.INT, 3);
