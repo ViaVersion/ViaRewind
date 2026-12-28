@@ -27,6 +27,8 @@ import com.viaversion.viarewind.utils.ChatUtil;
 import com.viaversion.viaversion.api.minecraft.BlockChangeRecord;
 import com.viaversion.viaversion.api.minecraft.ClientWorld;
 import com.viaversion.viaversion.api.minecraft.chunks.Chunk;
+import com.viaversion.viaversion.api.minecraft.item.DataItem;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.rewriter.RewriterBase;
 import com.viaversion.viaversion.api.type.Types;
@@ -130,6 +132,11 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
                 int id = wrapper.read(Types.VAR_INT);
                 int data = particle == Particles1_8.ICON_CRACK ? wrapper.read(Types.VAR_INT) : id / 4096;
                 id %= 4096;
+                if (particle == Particles1_8.ICON_CRACK) {
+                    final Item item = protocol.getItemRewriter().handleItemToClient(wrapper.user(), new DataItem(id, (byte) 1, (short) data, null));
+                    id = item.identifier();
+                    data = item.data();
+                }
                 if (id >= 256 && id <= 422 || id >= 2256 && id <= 2267) {  //item
                     particle = Particles1_8.ICON_CRACK;
                 } else if (id >= 0 && id <= 164 || id >= 170 && id <= 175) {
