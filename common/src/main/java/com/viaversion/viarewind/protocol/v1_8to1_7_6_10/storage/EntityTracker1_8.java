@@ -49,6 +49,8 @@ import java.util.logging.Level;
 import com.viaversion.viarewind.api.minecraft.entitydata.EntityDataTypes1_7_6_10;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ClientboundPackets1_7_2_5;
+import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
+import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
 
 public class EntityTracker1_8 extends EntityTrackerBase {
 
@@ -58,6 +60,8 @@ public class EntityTracker1_8 extends EntityTrackerBase {
     private final Int2ObjectMap<UUID> entityIdToUUID = new Int2ObjectArrayMap<>();
     private final Object2IntMap<UUID> entityUUIDToId = new Object2IntOpenHashMap<>();
     private final Int2IntMap playerNametagHiderEntities = new Int2IntArrayMap();
+
+    private final IntSet mapItemFrames = new IntOpenHashSet();
 
     private final List<EntityData> entityData = new ArrayList<>();
 
@@ -94,6 +98,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             entityUUIDToId.removeInt(playerId);
             user().get(PlayerSessionStorage.class).getPlayerEquipment().remove(playerId);
         }
+        mapItemFrames.remove(entityId);
         return super.removeEntity(entityId);
     }
 
@@ -104,6 +109,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         extraHologramIds.clear();
         vehicles.clear();
         playerNametagHiderEntities.clear();
+        mapItemFrames.clear();
     }
 
     @Override
@@ -308,6 +314,18 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             return id;
         }
         return extraHologramIds.getOrDefault(id, -1);
+    }
+
+    public boolean isMapItemFrame(final int entityId) {
+        return mapItemFrames.contains(entityId);
+    }
+
+    public void setMapItemFrame(final int entityId, final boolean map) {
+        if (map) {
+            mapItemFrames.add(entityId);
+        } else {
+            mapItemFrames.remove(entityId);
+        }
     }
 
     public boolean isSpectator() {

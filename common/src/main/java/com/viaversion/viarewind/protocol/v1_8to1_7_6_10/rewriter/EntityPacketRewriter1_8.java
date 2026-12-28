@@ -540,7 +540,10 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 }
                 if (metaIndex.getNewType() == EntityDataTypes1_8.BYTE) {
                     if (metaIndex == EntityDataIndex1_7_6_10.ITEM_FRAME_ROTATION) {
-                        entityData.setValue(Integer.valueOf((Byte) value % 4).byteValue());
+                        // 1.8 has 8 rotation steps instead of 4, except for maps
+                        final EntityTracker1_8 tracker = tracker(event.user());
+                        final boolean map = tracker.isMapItemFrame(event.entityId());
+                        entityData.setValue((byte) (map ? (Byte) value % 4 : (Byte) value % 8 / 2));
                     } else {
                         entityData.setValue(value);
                     }
@@ -553,6 +556,10 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 }
                 break;
             case ITEM:
+                if (metaIndex == EntityDataIndex1_7_6_10.ITEM_FRAME_ITEM) {
+                    final EntityTracker1_8 tracker = tracker(event.user());
+                    tracker.setMapItemFrame(event.entityId(), value != null && ((Item) value).identifier() == 358);
+                }
                 entityData.setValue(protocol.getItemRewriter().handleItemToClient(event.user(), (Item) value));
                 break;
             case FLOAT:
