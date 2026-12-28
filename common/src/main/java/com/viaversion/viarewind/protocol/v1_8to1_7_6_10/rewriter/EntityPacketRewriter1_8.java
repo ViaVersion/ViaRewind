@@ -456,7 +456,7 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
             wrapper.passthroughAndMap(Types.VAR_INT, Types.INT); // Entity id
             wrapper.passthrough(Types.BYTE); // Effect id
             wrapper.passthrough(Types.BYTE); // Amplifier
-            wrapper.passthroughAndMap(Types.VAR_INT, Types.SHORT); // Duration
+            wrapper.write(Types.SHORT, (short) Math.min(wrapper.read(Types.VAR_INT), Short.MAX_VALUE)); // Duration, the maximum is shown as infinite
             wrapper.read(Types.BYTE); // Hide particles
         });
 
