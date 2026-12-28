@@ -41,6 +41,7 @@ public class WorldBorderEmulator extends StoredObject {
         this.newDiameter = newDiameter;
 
         this.lerpTime = lerpTime;
+        this.lerpStartTime = System.currentTimeMillis();
 
         init = true;
     }
