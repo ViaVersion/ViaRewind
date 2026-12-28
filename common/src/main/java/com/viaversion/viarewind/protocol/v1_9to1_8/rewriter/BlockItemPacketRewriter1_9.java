@@ -331,7 +331,7 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
             }
             if (splashPotion || lingeringPotion) { // Convert splash and lingering potions to normal potions
                 item.setIdentifier(373);
-                data += 8192;
+                data = data & ~8192 | 16384;
             }
 
             item.setData((short) data);
