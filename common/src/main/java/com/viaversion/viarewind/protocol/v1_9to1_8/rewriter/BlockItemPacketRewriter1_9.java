@@ -320,8 +320,12 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
                 }
                 // Don't override custom name
                 if ((displayTag == null || !displayTag.contains("Name")) && PotionIdMappings1_8.POTION_NAME_INDEX.containsKey(potionName)) {
-                    tag.put("display", displayTag = new CompoundTag());
-                    tag.put(nbtTagName() + "|noDisplay", new ByteTag(true));
+                    if (displayTag == null) {
+                        tag.put("display", displayTag = new CompoundTag());
+                        tag.put(nbtTagName() + "|noDisplay", new ByteTag(true));
+                    } else {
+                        tag.put(nbtTagName() + "|noName", new ByteTag(true));
+                    }
                     displayTag.put("Name", new StringTag(PotionIdMappings1_8.POTION_NAME_INDEX.get(potionName)));
                 }
             }
@@ -420,6 +424,10 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
             if (tag.isEmpty()) {
                 item.setTag(null);
             }
+        }
+        final CompoundTag displayTag = tag.getCompoundTag("display");
+        if (tag.remove(nbtTagName() + "|noName") != null && displayTag != null) {
+            displayTag.remove("Name");
         }
         final Tag unbreakableTag = tag.remove(nbtTagName() + "|Unbreakable");
         if (unbreakableTag != null) {
