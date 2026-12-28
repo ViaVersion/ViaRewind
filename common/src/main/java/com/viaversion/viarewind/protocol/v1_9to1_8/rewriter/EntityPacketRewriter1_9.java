@@ -107,9 +107,9 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
             }
 
             if (type.is(EntityTypes1_9.EntityType.BOAT)) {
-                byte yaw = wrapper.get(Types.BYTE, 1);
+                byte yaw = wrapper.get(Types.BYTE, 2);
                 yaw -= 64;
-                wrapper.set(Types.BYTE, 1, yaw);
+                wrapper.set(Types.BYTE, 2, yaw);
 
                 int y = wrapper.get(Types.INT, 1);
                 y += 6;
