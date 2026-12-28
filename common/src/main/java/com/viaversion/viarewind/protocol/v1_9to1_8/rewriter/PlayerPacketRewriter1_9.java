@@ -29,6 +29,7 @@ import com.viaversion.viarewind.protocol.v1_9to1_8.storage.BossBarStorage;
 import com.viaversion.viarewind.protocol.v1_9to1_8.storage.CooldownStorage;
 import com.viaversion.viarewind.protocol.v1_9to1_8.storage.EntityTracker1_9;
 import com.viaversion.viarewind.protocol.v1_9to1_8.storage.LastTitle;
+import com.viaversion.viarewind.protocol.v1_9to1_8.storage.LevitationStorage;
 import com.viaversion.viarewind.protocol.v1_9to1_8.storage.PlayerPositionTracker;
 import com.viaversion.viarewind.utils.ChatUtil;
 import com.viaversion.viaversion.api.Via;
@@ -190,6 +191,9 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
 
         protocol.registerClientbound(ClientboundPackets1_9.RESPAWN, wrapper -> {
             final int dimension = wrapper.passthrough(Types.INT);
+
+            // The server doesn't send effect removals on death, active effects are re-sent after dimension changes
+            wrapper.user().get(LevitationStorage.class).setActive(false);
 
             final ClientWorld world = wrapper.user().storables(protocol).clientWorld();
 
