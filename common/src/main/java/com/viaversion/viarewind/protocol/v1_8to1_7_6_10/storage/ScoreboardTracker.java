@@ -192,6 +192,17 @@ public class ScoreboardTracker extends StoredObject {
         return scoreTeam.name;
     }
 
+    /**
+     * Returns the sidebar objective a 1.8 client would display, preferring the one of the team color.
+     *
+     * @param player player name
+     * @return objective name, or an empty string if no sidebar is set
+     */
+    public String getActiveSidebar(final String player) {
+        final String sidebar = getPlayerTeamColor(player).map(colorDependentSidebar::get).orElse(colorIndependentSidebar);
+        return sidebar == null ? "" : sidebar;
+    }
+
     public String getColorIndependentSidebar() {
         return this.colorIndependentSidebar;
     }

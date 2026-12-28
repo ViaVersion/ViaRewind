@@ -21,6 +21,7 @@ import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ClientboundPa
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.Protocol1_8To1_7_6_10;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.EntityTracker1_8;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.ScoreboardTracker;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.rewriter.RewriterBase;
 import com.viaversion.viaversion.api.type.Types;
@@ -130,12 +131,17 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
             ScoreboardTracker scoreboard = wrapper.user().get(ScoreboardTracker.class);
             if (position > 2) { // team specific sidebar
                 byte receiverTeamColor = (byte) (position - 3);
-                scoreboard.getColorDependentSidebar().put(receiverTeamColor, name);
+                if (name.isEmpty()) {
+                    scoreboard.getColorDependentSidebar().remove(receiverTeamColor);
+                } else {
+                    scoreboard.getColorDependentSidebar().put(receiverTeamColor, name);
+                }
 
                 String username = wrapper.user().getProtocolInfo().getUsername();
                 Optional<Byte> color = scoreboard.getPlayerTeamColor(username);
                 if (color.isPresent() && color.get() == receiverTeamColor) {
                     position = 1;
+                    wrapper.set(Types.STRING, 0, scoreboard.getActiveSidebar(username));
                 } else {
                     position = -1;
                 }
@@ -184,7 +190,12 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 for (final String member : scoreboard.getTeamMembers(team)) {
                     tracker.checkNametagVisbility(member);
                 }
+                final String username = wrapper.user().getProtocolInfo().getUsername();
+                final boolean ownTeam = scoreboard.isPlayerInTeam(username, team);
                 scoreboard.removeTeam(team);
+                if (ownTeam) {
+                    sendSidebar(wrapper.user(), scoreboard.getActiveSidebar(username));
+                }
             }
 
             if (mode == 0 || mode == 2) {
@@ -203,10 +214,7 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                     final String previousSidebar = scoreboard.getColorDependentSidebar().getOrDefault(previousColor, scoreboard.getColorIndependentSidebar());
                     final String sidebar = scoreboard.getColorDependentSidebar().getOrDefault(color, scoreboard.getColorIndependentSidebar());
                     if (!Objects.equals(previousSidebar, sidebar)) {
-                        final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
-                        sidebarPacket.write(Types.BYTE, (byte) 1);
-                        sidebarPacket.write(Types.STRING, sidebar == null ? "" : sidebar);
-                        sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
+                        sendSidebar(wrapper.user(), sidebar == null ? "" : sidebar);
                     }
                 }
                 scoreboard.setTeamColor(team, color);
@@ -259,5 +267,12 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 }
             }
         });
+    }
+
+    private void sendSidebar(final UserConnection user, final String objective) {
+        final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, user);
+        sidebarPacket.write(Types.BYTE, (byte) 1);
+        sidebarPacket.write(Types.STRING, objective);
+        sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
     }
 }
