@@ -114,6 +114,8 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
 
             final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
             tracker.setClientEntityGameMode(gameMode);
+            // The client resets its camera itself, the server doesn't send a packet for it
+            tracker.spectatingClientEntityId = tracker.clientEntityIdOrNull();
 
             // Clear entities on dimension change and re-track player
             final ClientWorld world = wrapper.user().storables(protocol).clientWorld();

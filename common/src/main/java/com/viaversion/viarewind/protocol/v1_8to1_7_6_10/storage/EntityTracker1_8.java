@@ -41,7 +41,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -114,9 +113,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
 
     @Override
     public void setClientEntityId(int entityId) {
-        if (Objects.equals(this.spectatingClientEntityId, clientEntityIdOrNull())) {
-            this.spectatingClientEntityId = entityId;
-        }
+        this.spectatingClientEntityId = entityId;
         super.setClientEntityId(entityId);
     }
 
