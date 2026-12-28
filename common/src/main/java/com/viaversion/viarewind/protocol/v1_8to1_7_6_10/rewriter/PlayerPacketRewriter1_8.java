@@ -54,7 +54,6 @@ import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ServerboundPackets1_8;
 import com.viaversion.viaversion.util.ComponentUtil;
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -442,14 +441,8 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
         protocol.registerClientbound(ClientboundPackets1_8.RESOURCE_PACK, ClientboundPackets1_7_2_5.CUSTOM_PAYLOAD, wrapper -> {
             wrapper.write(Types.STRING, "MC|RPack");
 
-            final ByteBuf buf = ByteBufAllocator.DEFAULT.buffer();
-            try {
-                // Url
-                Types.STRING.write(buf, wrapper.read(Types.STRING));
-                wrapper.write(Types.SHORT_BYTE_ARRAY, Types.REMAINING_BYTES.read(buf));
-            } finally {
-                buf.release();
-            }
+            final String url = wrapper.read(Types.STRING);
+            wrapper.write(Types.SHORT_BYTE_ARRAY, url.getBytes(StandardCharsets.UTF_8));
 
             wrapper.read(Types.STRING); // Hash
         });
