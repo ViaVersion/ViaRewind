@@ -321,6 +321,11 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 wrapper.cancel();
             }
 
+            final VirtualHologramEntity hologram = tracker.getHolograms().get(entityId);
+            if (hologram != null) {
+                hologram.setEquipment(slot, item);
+            }
+
             final UUID uuid = tracker.getPlayerUUID(entityId);
             if (uuid == null) {
                 return;

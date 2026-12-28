@@ -29,6 +29,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.entitydata.types.EntityDataTypes1_8;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.data.entity.TrackedEntityImpl;
@@ -39,6 +40,7 @@ import java.util.List;
 
 public class VirtualHologramEntity {
     private final List<EntityData> entityDataTracker = new ArrayList<>();
+    private final Item[] equipment = new Item[5];
     private final UserConnection user;
     private final int entityId;
     private double locX, locY, locZ;
@@ -92,6 +94,12 @@ public class VirtualHologramEntity {
         this.headYaw = yaw;
 
         updateLocation();
+    }
+
+    public void setEquipment(final int slot, final Item item) {
+        if (slot >= 0 && slot < equipment.length) {
+            equipment[slot] = item;
+        }
     }
 
     public void syncState(final EntityPacketRewriter1_8 entityRewriter, final List<EntityData> entityDataList) {
@@ -324,6 +332,10 @@ public class VirtualHologramEntity {
             return;
         }
 
+        if (currentState != State.HOLOGRAM) {
+            sendEquipment();
+        }
+
         if (currentState == State.ZOMBIE) {
             updateLocation();
         } else {
@@ -337,6 +349,19 @@ public class VirtualHologramEntity {
             if (currentState == State.ZOMBIE_NO_GRAVITY) {
                 sendHeadYaw();
             }
+        }
+    }
+
+    private void sendEquipment() {
+        for (int slot = 0; slot < equipment.length; slot++) {
+            if (equipment[slot] == null) {
+                continue;
+            }
+            final PacketWrapper setEquippedItem = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_EQUIPPED_ITEM, user);
+            setEquippedItem.write(Types.INT, entityId);
+            setEquippedItem.write(Types.SHORT, (short) slot);
+            setEquippedItem.write(RewindTypes.COMPRESSED_NBT_ITEM, equipment[slot]);
+            setEquippedItem.send(Protocol1_8To1_7_6_10.class);
         }
     }
 
