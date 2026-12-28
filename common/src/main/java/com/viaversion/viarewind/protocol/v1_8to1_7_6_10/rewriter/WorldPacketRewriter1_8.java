@@ -136,6 +136,12 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
                     final Item item = protocol.getItemRewriter().handleItemToClient(wrapper.user(), new DataItem(id, (byte) 1, (short) data, null));
                     id = item.identifier();
                     data = item.data();
+                } else {
+                    final IdAndData replacedBlock = protocol.getItemRewriter().handleBlock(id, data);
+                    if (replacedBlock != null) {
+                        id = replacedBlock.getId();
+                        data = replacedBlock.getData();
+                    }
                 }
                 if (id >= 256 && id <= 422 || id >= 2256 && id <= 2267) {  //item
                     particle = Particles1_8.ICON_CRACK;
