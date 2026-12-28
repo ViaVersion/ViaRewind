@@ -32,6 +32,7 @@ import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.En
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.BAT;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.BLAZE;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.BOAT;
+import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.COMMAND_BLOCK_MINECART;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.CREEPER;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.ENDERMAN;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.END_CRYSTAL;
@@ -163,6 +164,8 @@ public enum EntityDataIndex1_7_6_10 {
     ABSTRACT_MINECART_SHOW_BLOCK(ABSTRACT_MINECART, 22, EntityDataTypes1_7_6_10.BYTE, EntityDataTypes1_8.BYTE),
 
     FURNACE_MINECART_IS_POWERED(FURNACE_MINECART, 16, EntityDataTypes1_7_6_10.BYTE, EntityDataTypes1_8.BYTE),
+
+    COMMAND_BLOCK_MINECART_COMMAND(COMMAND_BLOCK_MINECART, 23, EntityDataTypes1_7_6_10.STRING, EntityDataTypes1_8.STRING),
 
     ITEM_ITEM(ITEM, 10, EntityDataTypes1_7_6_10.ITEM, EntityDataTypes1_8.ITEM),
 
