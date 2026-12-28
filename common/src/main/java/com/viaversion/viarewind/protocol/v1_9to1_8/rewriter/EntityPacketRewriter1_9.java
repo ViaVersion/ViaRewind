@@ -29,13 +29,11 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.ClientWorld;
 import com.viaversion.viaversion.api.minecraft.EulerAngle;
 import com.viaversion.viaversion.api.minecraft.Vector;
-import com.viaversion.viaversion.api.minecraft.entities.EntityType;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_9;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.entitydata.types.EntityDataTypes1_8;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.IntArrayList;
 import com.viaversion.viaversion.libs.fastutil.ints.IntList;
@@ -83,187 +81,156 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
             wrapper.write(Types.ENTITY_DATA_LIST1_8, entityData);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ADD_ENTITY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                read(Types.UUID); // Entity uuid
-                map(Types.BYTE); // Entity type
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                map(Types.BYTE); // Pitch
-                map(Types.BYTE); // Yaw
-                map(Types.INT); // Data
+        protocol.registerClientbound(ClientboundPackets1_9.ADD_ENTITY, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            wrapper.read(Types.UUID); // Entity uuid
+            wrapper.passthrough(Types.BYTE); // Entity type
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // X
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Y
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Z
+            wrapper.passthrough(Types.BYTE); // Pitch
+            wrapper.passthrough(Types.BYTE); // Yaw
+            wrapper.passthrough(Types.INT); // Data
 
-                // Track entity
-                handler(getObjectTrackerHandler());
-                handler(getObjectRewriter(EntityTypes1_9.ObjectType::findById));
+            // Track entity
+            getObjectTrackerHandler().handle(wrapper);
+            getObjectRewriter(EntityTypes1_9.ObjectType::findById).handle(wrapper);
 
-                handler(wrapper -> {
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
-                    final int entityType = wrapper.get(Types.BYTE, 0);
-                    int data = wrapper.get(Types.INT, 3);
-                    final EntityTypes1_9.EntityType type = EntityTypes1_9.ObjectType.getEntityType(entityType, data);
+            final int entityType = wrapper.get(Types.BYTE, 0);
+            int data = wrapper.get(Types.INT, 3);
+            final EntityTypes1_9.EntityType type = EntityTypes1_9.ObjectType.getEntityType(entityType, data);
 
-                    // Cancel new entities which can't be handled properly
-                    if (type == null || type == EntityTypes1_9.EntityType.AREA_EFFECT_CLOUD || type == EntityTypes1_9.EntityType.SPECTRAL_ARROW || type == EntityTypes1_9.EntityType.DRAGON_FIREBALL) {
-                        wrapper.cancel();
-                        return;
-                    }
+            // Cancel new entities which can't be handled properly
+            if (type == null || type == EntityTypes1_9.EntityType.AREA_EFFECT_CLOUD || type == EntityTypes1_9.EntityType.SPECTRAL_ARROW || type == EntityTypes1_9.EntityType.DRAGON_FIREBALL) {
+                wrapper.cancel();
+                return;
+            }
 
-                    if (type.is(EntityTypes1_9.EntityType.BOAT)) {
-                        byte yaw = wrapper.get(Types.BYTE, 1);
-                        yaw -= 64;
-                        wrapper.set(Types.BYTE, 1, yaw);
+            if (type.is(EntityTypes1_9.EntityType.BOAT)) {
+                byte yaw = wrapper.get(Types.BYTE, 1);
+                yaw -= 64;
+                wrapper.set(Types.BYTE, 1, yaw);
 
-                        int y = wrapper.get(Types.INT, 1);
-                        y += 6;
-                        wrapper.set(Types.INT, 1, y);
-                    }
+                int y = wrapper.get(Types.INT, 1);
+                y += 6;
+                wrapper.set(Types.INT, 1, y);
+            }
 
-                    if (type.isOrHasParent(EntityTypes1_9.EntityType.ARROW) && data != 0) {
-                        wrapper.set(Types.INT, 3, --data);
-                    }
-                    if (type.is(EntityTypes1_9.EntityType.FALLING_BLOCK)) {
-                        int blockId = data & 0xFFF;
-                        int blockData = data >> 12 & 0xF;
-                        IdAndData replace = protocol.getItemRewriter().handleBlock(blockId, blockData);
-                        if (replace != null) {
-                            wrapper.set(Types.INT, 3, replace.getId() | replace.getData() << 12);
-                        }
-                    }
+            if (type.isOrHasParent(EntityTypes1_9.EntityType.ARROW) && data != 0) {
+                wrapper.set(Types.INT, 3, --data);
+            }
+            if (type.is(EntityTypes1_9.EntityType.FALLING_BLOCK)) {
+                int blockId = data & 0xFFF;
+                int blockData = data >> 12 & 0xF;
+                IdAndData replace = protocol.getItemRewriter().handleBlock(blockId, blockData);
+                if (replace != null) {
+                    wrapper.set(Types.INT, 3, replace.getId() | replace.getData() << 12);
+                }
+            }
 
-                    if (type.is(EntityTypes1_9.EntityType.POTION) && data > 0) {
-                        // 1.8 clients read the potion type from the object data, but newer versions only
-                        // send it in the entity data - the next packet. Held until then, see handleEntityData
-                        wrapper.cancel();
-                        final int x = wrapper.get(Types.INT, 0);
-                        final int y = wrapper.get(Types.INT, 1);
-                        final int z = wrapper.get(Types.INT, 2);
-                        final byte pitch = wrapper.get(Types.BYTE, 1);
-                        final byte yaw = wrapper.get(Types.BYTE, 2);
-                        final short velocityX = wrapper.passthrough(Types.SHORT);
-                        final short velocityY = wrapper.passthrough(Types.SHORT);
-                        final short velocityZ = wrapper.passthrough(Types.SHORT);
-                        final EntityTracker1_9 tracker = tracker(wrapper.user());
-                        tracker.getPendingPotions().put(entityId, new EntityTracker1_9.PendingPotionEntity(x, y, z, pitch, yaw, velocityX, velocityY, velocityZ));
-                        return;
-                    }
+            if (type.is(EntityTypes1_9.EntityType.POTION) && data > 0) {
+                // 1.8 clients read the potion type from the object data, but newer versions only
+                // send it in the entity data - the next packet. Held until then, see handleEntityData
+                wrapper.cancel();
+                final int x = wrapper.get(Types.INT, 0);
+                final int y = wrapper.get(Types.INT, 1);
+                final int z = wrapper.get(Types.INT, 2);
+                final byte pitch = wrapper.get(Types.BYTE, 1);
+                final byte yaw = wrapper.get(Types.BYTE, 2);
+                final short velocityX = wrapper.passthrough(Types.SHORT);
+                final short velocityY = wrapper.passthrough(Types.SHORT);
+                final short velocityZ = wrapper.passthrough(Types.SHORT);
+                final EntityTracker1_9 tracker = tracker(wrapper.user());
+                tracker.getPendingPotions().put(entityId, new EntityTracker1_9.PendingPotionEntity(x, y, z, pitch, yaw, velocityX, velocityY, velocityZ));
+                return;
+            }
 
-                    if (data <= 0) {
-                        final short velocityX = wrapper.read(Types.SHORT);
-                        final short velocityY = wrapper.read(Types.SHORT);
-                        final short velocityZ = wrapper.read(Types.SHORT);
+            if (data <= 0) {
+                final short velocityX = wrapper.read(Types.SHORT);
+                final short velocityY = wrapper.read(Types.SHORT);
+                final short velocityZ = wrapper.read(Types.SHORT);
 
-                        final PacketWrapper setEntityMotion = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_MOTION, wrapper.user());
-                        setEntityMotion.write(Types.VAR_INT, entityId);
-                        setEntityMotion.write(Types.SHORT, velocityX);
-                        setEntityMotion.write(Types.SHORT, velocityY);
-                        setEntityMotion.write(Types.SHORT, velocityZ);
-                        setEntityMotion.scheduleSend(Protocol1_9To1_8.class);
-                    }
-                });
+                final PacketWrapper setEntityMotion = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_MOTION, wrapper.user());
+                setEntityMotion.write(Types.VAR_INT, entityId);
+                setEntityMotion.write(Types.SHORT, velocityX);
+                setEntityMotion.write(Types.SHORT, velocityY);
+                setEntityMotion.write(Types.SHORT, velocityZ);
+                setEntityMotion.scheduleSend(Protocol1_9To1_8.class);
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ADD_EXPERIENCE_ORB, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                map(Types.SHORT); // Count
-                handler(wrapper -> {
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
-                    wrapper.user().getEntityTracker(protocol).addEntity(entityId, EntityTypes1_9.EntityType.EXPERIENCE_ORB);
-                });
-            }
+        protocol.registerClientbound(ClientboundPackets1_9.ADD_EXPERIENCE_ORB, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // X
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Y
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Z
+
+            wrapper.user().getEntityTracker(protocol).addEntity(entityId, EntityTypes1_9.EntityType.EXPERIENCE_ORB);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ADD_GLOBAL_ENTITY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                map(Types.BYTE); // Type
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                handler(wrapper -> {
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
-                    wrapper.user().getEntityTracker(protocol).addEntity(entityId, EntityTypes1_9.EntityType.LIGHTNING_BOLT);
-                });
-            }
+        protocol.registerClientbound(ClientboundPackets1_9.ADD_GLOBAL_ENTITY, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            wrapper.passthrough(Types.BYTE); // Type
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // X
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Y
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Z
+
+            wrapper.user().getEntityTracker(protocol).addEntity(entityId, EntityTypes1_9.EntityType.LIGHTNING_BOLT);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ADD_MOB, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                read(Types.UUID); // Entity uuid
-                map(Types.UNSIGNED_BYTE); // Entity type
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                map(Types.BYTE); // Yaw
-                map(Types.BYTE); // Pitch
-                map(Types.BYTE); // Head pitch
-                map(Types.SHORT); // Velocity x
-                map(Types.SHORT); // Velocity y
-                map(Types.SHORT); // Velocity z
-                map(Types.ENTITY_DATA_LIST1_9, Types.ENTITY_DATA_LIST1_8); // Entity data
+        protocol.registerClientbound(ClientboundPackets1_9.ADD_MOB, wrapper -> {
+            wrapper.passthrough(Types.VAR_INT); // Entity id
+            wrapper.read(Types.UUID); // Entity uuid
+            wrapper.passthrough(Types.UNSIGNED_BYTE); // Entity type
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // X
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Y
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Z
+            wrapper.passthrough(Types.BYTE); // Yaw
+            wrapper.passthrough(Types.BYTE); // Pitch
+            wrapper.passthrough(Types.BYTE); // Head pitch
+            wrapper.passthrough(Types.SHORT); // Velocity x
+            wrapper.passthrough(Types.SHORT); // Velocity y
+            wrapper.passthrough(Types.SHORT); // Velocity z
+            wrapper.passthroughAndMap(Types.ENTITY_DATA_LIST1_9, Types.ENTITY_DATA_LIST1_8); // Entity data
 
-                handler(getTrackerHandler(Types.UNSIGNED_BYTE, 0));
-                handler(getMobSpawnRewriter(Types.ENTITY_DATA_LIST1_8));
-            }
+            getTrackerHandler(Types.UNSIGNED_BYTE, 0).handle(wrapper);
+
+            getMobSpawnRewriter(Types.ENTITY_DATA_LIST1_8).handle(wrapper);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ADD_PAINTING, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                read(Types.UUID); // Entity uuid
-                map(Types.STRING); // Title
-                map(Types.BLOCK_POSITION1_8); // Position
-                map(Types.BYTE, Types.UNSIGNED_BYTE); // Direction
-                handler(wrapper -> {
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
-                    wrapper.user().getEntityTracker(protocol).addEntity(entityId, EntityTypes1_9.EntityType.PAINTING);
-                });
-            }
+        protocol.registerClientbound(ClientboundPackets1_9.ADD_PAINTING, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            wrapper.read(Types.UUID); // Entity uuid
+            wrapper.passthrough(Types.STRING); // Title
+            wrapper.passthrough(Types.BLOCK_POSITION1_8); // Position
+            wrapper.passthroughAndMap(Types.BYTE, Types.UNSIGNED_BYTE); // Direction
+
+            wrapper.user().getEntityTracker(protocol).addEntity(entityId, EntityTypes1_9.EntityType.PAINTING);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ADD_PLAYER, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                map(Types.UUID); // Player uuid
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                map(Types.BYTE); // Yaw
-                map(Types.BYTE); // Pitch
-                create(Types.SHORT, (short) 0); // Current item
-                map(Types.ENTITY_DATA_LIST1_9, Types.ENTITY_DATA_LIST1_8); // Entity data
+        protocol.registerClientbound(ClientboundPackets1_9.ADD_PLAYER, wrapper -> {
+            wrapper.passthrough(Types.VAR_INT); // Entity id
+            wrapper.passthrough(Types.UUID); // Player uuid
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // X
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Y
+            wrapper.write(Types.INT, toFixedPoint(wrapper.read(Types.DOUBLE))); // Z
+            wrapper.passthrough(Types.BYTE); // Yaw
+            wrapper.passthrough(Types.BYTE); // Pitch
+            wrapper.write(Types.SHORT, (short) 0); // Current item
+            wrapper.passthroughAndMap(Types.ENTITY_DATA_LIST1_9, Types.ENTITY_DATA_LIST1_8); // Entity data
 
-                handler(getTrackerAndDataHandler(Types.ENTITY_DATA_LIST1_8, EntityTypes1_9.EntityType.PLAYER));
-            }
+            getTrackerAndDataHandler(Types.ENTITY_DATA_LIST1_8, EntityTypes1_9.EntityType.PLAYER).handle(wrapper);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.ENTITY_EVENT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT); // Entity id
-                handler(wrapper -> {
-                    final byte status = wrapper.read(Types.BYTE);
-                    if (status > 23) { // Remove op permission level 0-4 (24-28)
-                        wrapper.cancel();
-                        return;
-                    }
-                    wrapper.write(Types.BYTE, status);
-                });
+        protocol.registerClientbound(ClientboundPackets1_9.ENTITY_EVENT, wrapper -> {
+            wrapper.passthrough(Types.INT); // Entity id
+
+            final byte status = wrapper.read(Types.BYTE);
+            if (status > 23) { // Remove op permission level 0-4 (24-28)
+                wrapper.cancel();
+                return;
             }
+            wrapper.write(Types.BYTE, status);
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.MOVE_ENTITY_POS, wrapper -> {
@@ -338,52 +305,33 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.MOVE_VEHICLE, ClientboundPackets1_8.TELEPORT_ENTITY, new PacketHandlers() {
-            @Override
-            public void register() {
-                handler(wrapper -> {
-                    final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
-                    final Integer vehicle = tracker.getVehicle(tracker.clientEntityId());
-                    if (vehicle == null) {
-                        wrapper.cancel();
-                    } else {
-                        wrapper.write(Types.VAR_INT, vehicle);
-                    }
-                });
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                map(Types.FLOAT, Protocol1_9To1_8.DEGREES_TO_ANGLE); // Yaw
-                map(Types.FLOAT, Protocol1_9To1_8.DEGREES_TO_ANGLE); // Pitch
-                handler(wrapper -> {
-                    if (wrapper.isCancelled()) {
-                        return;
-                    }
-
-                    final PlayerPositionTracker storage = wrapper.user().get(PlayerPositionTracker.class);
-                    double x = wrapper.get(Types.INT, 0) / 32d;
-                    double y = wrapper.get(Types.INT, 1) / 32d;
-                    double z = wrapper.get(Types.INT, 2) / 32d;
-                    storage.setPos(x, y, z);
-                });
-                create(Types.BOOLEAN, true);
-                handler(wrapper -> {
-                    if (wrapper.isCancelled()) {
-                        return;
-                    }
-
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
-                    final EntityType type = wrapper.user().getEntityTracker(protocol).entityType(entityId);
-                    if (type == EntityTypes1_9.EntityType.BOAT) {
-                        byte yaw = wrapper.get(Types.BYTE, 0);
-                        yaw -= 64;
-                        wrapper.set(Types.BYTE, 0, yaw);
-                        int y = wrapper.get(Types.INT, 1);
-                        y += 6;
-                        wrapper.set(Types.INT, 1, y);
-                    }
-                });
+        protocol.registerClientbound(ClientboundPackets1_9.MOVE_VEHICLE, ClientboundPackets1_8.TELEPORT_ENTITY, wrapper -> {
+            final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
+            final Integer vehicle = tracker.getVehicle(tracker.clientEntityId());
+            if (vehicle == null) {
+                wrapper.cancel();
+                return;
             }
+
+            final int x = toFixedPoint(wrapper.read(Types.DOUBLE));
+            int y = toFixedPoint(wrapper.read(Types.DOUBLE));
+            final int z = toFixedPoint(wrapper.read(Types.DOUBLE));
+            byte yaw = toAngle(wrapper.read(Types.FLOAT));
+            final byte pitch = toAngle(wrapper.read(Types.FLOAT));
+            wrapper.user().get(PlayerPositionTracker.class).setPos(x / 32d, y / 32d, z / 32d);
+
+            if (tracker.entityType(vehicle) == EntityTypes1_9.EntityType.BOAT) {
+                yaw -= 64;
+                y += 6;
+            }
+
+            wrapper.write(Types.VAR_INT, vehicle);
+            wrapper.write(Types.INT, x);
+            wrapper.write(Types.INT, y);
+            wrapper.write(Types.INT, z);
+            wrapper.write(Types.BYTE, yaw);
+            wrapper.write(Types.BYTE, pitch);
+            wrapper.write(Types.BOOLEAN, true); // On ground
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.REMOVE_MOB_EFFECT, wrapper -> {
@@ -398,34 +346,28 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.SET_ENTITY_LINK, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT); // Attached entity id
-                map(Types.INT); // Holding entity id
-                create(Types.BOOLEAN, true); // Leash
-            }
+        protocol.registerClientbound(ClientboundPackets1_9.SET_ENTITY_LINK, wrapper -> {
+            wrapper.passthrough(Types.INT); // Attached entity id
+            wrapper.passthrough(Types.INT); // Holding entity id
+            wrapper.write(Types.BOOLEAN, true); // Leash
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.SET_EQUIPPED_ITEM, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                handler(wrapper -> {
-                    // 1.8 clients write their own equipment to armorInventory[slot] without the -1 offset,
-                    // shifting armor up one slot; the window 0 set slot packets already carry it.
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
-                    int slot = wrapper.read(Types.VAR_INT);
-                    if (slot == 1 || entityId == wrapper.user().getEntityTracker(protocol).clientEntityId()) {
-                        wrapper.cancel();
-                    } else if (slot > 1) {
-                        slot -= 1;
-                    }
-                    wrapper.write(Types.SHORT, (short) slot);
-                });
-                map(Types.ITEM1_8); // Item
-                handler(wrapper -> protocol.getItemRewriter().handleItemToClient(wrapper.user(), wrapper.get(Types.ITEM1_8, 0)));
+        protocol.registerClientbound(ClientboundPackets1_9.SET_EQUIPPED_ITEM, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+
+            // 1.8 clients write their own equipment to armorInventory[slot] without the -1 offset,
+            // shifting armor up one slot; the window 0 set slot packets already carry it.
+            int slot = wrapper.read(Types.VAR_INT);
+            if (slot == 1 || entityId == wrapper.user().getEntityTracker(protocol).clientEntityId()) {
+                wrapper.cancel();
+            } else if (slot > 1) {
+                slot -= 1;
             }
+            wrapper.write(Types.SHORT, (short) slot);
+
+            final Item item = wrapper.passthrough(Types.ITEM1_8);
+
+            protocol.getItemRewriter().handleItemToClient(wrapper.user(), item);
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.SET_PASSENGERS, null, wrapper -> {
@@ -472,44 +414,33 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.TELEPORT_ENTITY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // X
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Y
-                map(Types.DOUBLE, Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32); // Z
-                map(Types.BYTE); // Yaw
-                map(Types.BYTE); // Pitch
-                map(Types.BOOLEAN); // On ground
-                handler(wrapper -> {
-                    final int entityId = wrapper.get(Types.VAR_INT, 0);
+        protocol.registerClientbound(ClientboundPackets1_9.TELEPORT_ENTITY, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            final int x = toFixedPoint(wrapper.read(Types.DOUBLE));
+            int y = toFixedPoint(wrapper.read(Types.DOUBLE));
+            final int z = toFixedPoint(wrapper.read(Types.DOUBLE));
+            byte yaw = wrapper.read(Types.BYTE);
+            final byte pitch = wrapper.read(Types.BYTE);
 
-                    final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
-                    final EntityTracker1_9.PendingPotionEntity pending = tracker.getPendingPotions().get(entityId);
-                    if (pending != null) {
-                        wrapper.cancel();
-                        final int x = wrapper.get(Types.INT, 0);
-                        final int y = wrapper.get(Types.INT, 1);
-                        final int z = wrapper.get(Types.INT, 2);
-                        final byte yaw = wrapper.get(Types.BYTE, 0);
-                        final byte pitch = wrapper.get(Types.BYTE, 1);
-                        tracker.getPendingPotions().put(entityId, pending.withPosition(x, y, z, pitch, yaw));
-                        return;
-                    }
-
-                    if (tracker.entityType(entityId) == EntityTypes1_9.EntityType.BOAT) {
-                        byte yaw = wrapper.get(Types.BYTE, 0);
-                        yaw -= 64;
-                        wrapper.set(Types.BYTE, 0, yaw);
-
-                        int y = wrapper.get(Types.INT, 1);
-                        y += 6;
-                        wrapper.set(Types.INT, 1, y);
-                    }
-                    tracker.resetEntityOffset(entityId);
-                });
+            final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
+            final EntityTracker1_9.PendingPotionEntity pending = tracker.getPendingPotions().get(entityId);
+            if (pending != null) {
+                wrapper.cancel();
+                tracker.getPendingPotions().put(entityId, pending.withPosition(x, y, z, pitch, yaw));
+                return;
             }
+
+            if (tracker.entityType(entityId) == EntityTypes1_9.EntityType.BOAT) {
+                yaw -= 64;
+                y += 6;
+            }
+            tracker.resetEntityOffset(entityId);
+
+            wrapper.write(Types.INT, x);
+            wrapper.write(Types.INT, y);
+            wrapper.write(Types.INT, z);
+            wrapper.write(Types.BYTE, yaw);
+            wrapper.write(Types.BYTE, pitch);
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.UPDATE_ATTRIBUTES, wrapper -> {
@@ -579,6 +510,14 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
 
         // Entity data rewrite
         filter().handler(this::handleEntityData);
+    }
+
+    private static int toFixedPoint(final double value) {
+        return (int) Math.round(value * 32.0D);
+    }
+
+    private static byte toAngle(final float degrees) {
+        return (byte) ((degrees / 360F) * 256);
     }
 
     private void sendDelayedPotionSpawn(final EntityDataHandlerEvent event, final EntityTracker1_9 tracker, final Item item) {

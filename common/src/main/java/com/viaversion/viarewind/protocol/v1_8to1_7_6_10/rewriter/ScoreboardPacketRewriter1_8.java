@@ -22,7 +22,6 @@ import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.Protocol1_8To1_7_6_10;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.EntityTracker1_8;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.ScoreboardTracker;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.rewriter.RewriterBase;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
@@ -91,79 +90,67 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
             wrapper.write(Types.BYTE, mode);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.SET_SCORE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Name
-                map(Types.VAR_INT, Types.BYTE); // Mode
-                handler(wrapper -> {
-                    ScoreboardTracker scoreboard = wrapper.user().get(ScoreboardTracker.class);
-                    String name = wrapper.get(Types.STRING, 0);
-                    byte mode = wrapper.get(Types.BYTE, 0);
+        protocol.registerClientbound(ClientboundPackets1_8.SET_SCORE, wrapper -> {
+            String name = wrapper.passthrough(Types.STRING); // Name
+            byte mode = wrapper.passthroughAndMap(Types.VAR_INT, Types.BYTE); // Mode
 
-                    if (mode == 1) {
-                        name = scoreboard.removeTeamForScore(name);
-                    } else {
-                        name = scoreboard.sendTeamForScore(name);
-                    }
+            ScoreboardTracker scoreboard = wrapper.user().get(ScoreboardTracker.class);
 
-                    if (name.length() > 16) {
-                        name = ChatColorUtil.stripColor(name);
-                        if (name.length() > 16) {
-                            name = name.substring(0, 16);
-                        }
-                    }
-                    wrapper.set(Types.STRING, 0, name);
+            if (mode == 1) {
+                name = scoreboard.removeTeamForScore(name);
+            } else {
+                name = scoreboard.sendTeamForScore(name);
+            }
 
-                    String objective = wrapper.read(Types.STRING);
-                    if (objective.length() > 16) {
-                        objective = objective.substring(0, 16);
-                    }
+            if (name.length() > 16) {
+                name = ChatColorUtil.stripColor(name);
+                if (name.length() > 16) {
+                    name = name.substring(0, 16);
+                }
+            }
+            wrapper.set(Types.STRING, 0, name);
 
-                    if (mode != 1) {
-                        int score = wrapper.read(Types.VAR_INT);
-                        wrapper.write(Types.STRING, objective);
-                        wrapper.write(Types.INT, score);
-                    }
-                });
+            String objective = wrapper.read(Types.STRING);
+            if (objective.length() > 16) {
+                objective = objective.substring(0, 16);
+            }
+
+            if (mode != 1) {
+                int score = wrapper.read(Types.VAR_INT);
+                wrapper.write(Types.STRING, objective);
+                wrapper.write(Types.INT, score);
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.SET_DISPLAY_OBJECTIVE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BYTE); // Position
-                map(Types.STRING); // Score name
-                handler(wrapper -> {
-                    byte position = wrapper.get(Types.BYTE, 0);
-                    String name = wrapper.get(Types.STRING, 0);
-                    ScoreboardTracker scoreboard = wrapper.user().get(ScoreboardTracker.class);
-                    if (position > 2) { // team specific sidebar
-                        byte receiverTeamColor = (byte) (position - 3);
-                        scoreboard.getColorDependentSidebar().put(receiverTeamColor, name);
+        protocol.registerClientbound(ClientboundPackets1_8.SET_DISPLAY_OBJECTIVE, wrapper -> {
+            byte position = wrapper.passthrough(Types.BYTE); // Position
+            String name = wrapper.passthrough(Types.STRING); // Score name
 
-                        String username = wrapper.user().getProtocolInfo().getUsername();
-                        Optional<Byte> color = scoreboard.getPlayerTeamColor(username);
-                        if (color.isPresent() && color.get() == receiverTeamColor) {
-                            position = 1;
-                        } else {
-                            position = -1;
-                        }
-                    } else if (position == 1) { // team independent sidebar
-                        scoreboard.setColorIndependentSidebar(name);
-                        String username = wrapper.user().getProtocolInfo().getUsername();
-                        Optional<Byte> color = scoreboard.getPlayerTeamColor(username);
-                        if (color.isPresent() && scoreboard.getColorDependentSidebar().containsKey(color.get())) {
-                            position = -1;
-                        }
-                    }
-                    if (position == -1) {
-                        wrapper.cancel();
-                        return;
-                    }
-                    wrapper.set(Types.BYTE, 0, position);
-                });
+            ScoreboardTracker scoreboard = wrapper.user().get(ScoreboardTracker.class);
+            if (position > 2) { // team specific sidebar
+                byte receiverTeamColor = (byte) (position - 3);
+                scoreboard.getColorDependentSidebar().put(receiverTeamColor, name);
+
+                String username = wrapper.user().getProtocolInfo().getUsername();
+                Optional<Byte> color = scoreboard.getPlayerTeamColor(username);
+                if (color.isPresent() && color.get() == receiverTeamColor) {
+                    position = 1;
+                } else {
+                    position = -1;
+                }
+            } else if (position == 1) { // team independent sidebar
+                scoreboard.setColorIndependentSidebar(name);
+                String username = wrapper.user().getProtocolInfo().getUsername();
+                Optional<Byte> color = scoreboard.getPlayerTeamColor(username);
+                if (color.isPresent() && scoreboard.getColorDependentSidebar().containsKey(color.get())) {
+                    position = -1;
+                }
             }
+            if (position == -1) {
+                wrapper.cancel();
+                return;
+            }
+            wrapper.set(Types.BYTE, 0, position);
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.SET_PLAYER_TEAM, wrapper -> {

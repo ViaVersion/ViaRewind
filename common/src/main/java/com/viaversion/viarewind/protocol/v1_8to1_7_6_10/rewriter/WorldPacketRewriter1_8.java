@@ -28,7 +28,6 @@ import com.viaversion.viaversion.api.minecraft.BlockChangeRecord;
 import com.viaversion.viaversion.api.minecraft.ClientWorld;
 import com.viaversion.viaversion.api.minecraft.chunks.Chunk;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.rewriter.RewriterBase;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.FixedByteArrayType;
@@ -54,57 +53,38 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
             wrapper.write(ChunkType1_7_6.TYPE, chunk);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_UPDATE, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(Types.BLOCK_POSITION1_8, RewindTypes.U_BYTE_POSITION); // Position
-                handler(wrapper -> {
-                    int data = wrapper.read(Types.VAR_INT); // Block data
-                    data = protocol.getItemRewriter().handleBlockId(data);
+        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_UPDATE, wrapper -> {
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.U_BYTE_POSITION); // Position
 
-                    wrapper.write(Types.VAR_INT, IdAndData.getId(data)); // Block id
-                    wrapper.write(Types.UNSIGNED_BYTE, (short) IdAndData.getData(data)); // Block data
-                });
+            int data = wrapper.read(Types.VAR_INT); // Block data
+            data = protocol.getItemRewriter().handleBlockId(data);
+
+            wrapper.write(Types.VAR_INT, IdAndData.getId(data)); // Block id
+            wrapper.write(Types.UNSIGNED_BYTE, (short) IdAndData.getData(data)); // Block data
+        });
+
+        protocol.registerClientbound(ClientboundPackets1_8.CHUNK_BLOCKS_UPDATE, wrapper -> {
+            wrapper.passthrough(Types.INT); // Chunk x
+            wrapper.passthrough(Types.INT); // Chunk z
+
+            final BlockChangeRecord[] records = wrapper.read(Types.BLOCK_CHANGE_ARRAY);
+
+            wrapper.write(Types.SHORT, (short) records.length); // Record count
+            wrapper.write(Types.INT, records.length * 4); // Data array length (position + block id)
+
+            for (BlockChangeRecord record : records) {
+                wrapper.write(Types.SHORT, (short) (record.getSectionX() << 12 | record.getSectionZ() << 8 | record.getY())); // Position
+                wrapper.write(Types.SHORT, (short) protocol.getItemRewriter().handleBlockId(record.getBlockId())); // Block id
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.CHUNK_BLOCKS_UPDATE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT); // Chunk x
-                map(Types.INT); // Chunk z
-
-                handler(wrapper -> {
-                    final BlockChangeRecord[] records = wrapper.read(Types.BLOCK_CHANGE_ARRAY);
-
-                    wrapper.write(Types.SHORT, (short) records.length); // Record count
-                    wrapper.write(Types.INT, records.length * 4); // Data array length (position + block id)
-
-                    for (BlockChangeRecord record : records) {
-                        wrapper.write(Types.SHORT, (short) (record.getSectionX() << 12 | record.getSectionZ() << 8 | record.getY())); // Position
-                        wrapper.write(Types.SHORT, (short) protocol.getItemRewriter().handleBlockId(record.getBlockId())); // Block id
-                    }
-                });
-            }
+        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_EVENT, wrapper -> {
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // Position
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_EVENT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // Position
-                map(Types.UNSIGNED_BYTE); // Type
-                map(Types.UNSIGNED_BYTE); // Data
-                map(Types.VAR_INT); // Block id
-            }
-        });
-
-        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_DESTRUCTION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                map(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Position
-                map(Types.BYTE); // Progress
-            }
+        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_DESTRUCTION, wrapper -> {
+            wrapper.passthrough(Types.VAR_INT); // Entity id
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Position
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.MAP_BULK_CHUNK, wrapper -> {
@@ -116,79 +96,59 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
             wrapper.write(BulkChunkType1_7_6.TYPE, chunks);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.LEVEL_EVENT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT); // Effect id
-                map(Types.BLOCK_POSITION1_8, RewindTypes.BYTE_POSITION); // Position
-                map(Types.INT); // Data
-                map(Types.BOOLEAN); // Disable relative volume
+        protocol.registerClientbound(ClientboundPackets1_8.LEVEL_EVENT, wrapper -> {
+            wrapper.passthrough(Types.INT); // Effect id
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.BYTE_POSITION); // Position
+        });
+
+        protocol.registerClientbound(ClientboundPackets1_8.LEVEL_PARTICLES, wrapper -> {
+            final int particleId = wrapper.read(Types.INT); // Particle id
+            Particles1_8 particle = Particles1_8.find(particleId);
+            if (particle == null) {
+                particle = Particles1_8.CRIT;
+            }
+            wrapper.write(Types.STRING, particle.name); // Particle name
+
+            wrapper.read(Types.BOOLEAN); // Long distance
+            wrapper.passthrough(Types.FLOAT); // X
+            wrapper.passthrough(Types.FLOAT); // Y
+            wrapper.passthrough(Types.FLOAT); // Z
+            wrapper.passthrough(Types.FLOAT); // Offset x
+            wrapper.passthrough(Types.FLOAT); // Offset y
+            wrapper.passthrough(Types.FLOAT); // Offset z
+            wrapper.passthrough(Types.FLOAT); // Particle data
+            wrapper.passthrough(Types.INT); // Particle count
+
+            if (particle == Particles1_8.ICON_CRACK || particle == Particles1_8.BLOCK_CRACK || particle == Particles1_8.BLOCK_DUST) {
+                int id = wrapper.read(Types.VAR_INT);
+                int data = particle == Particles1_8.ICON_CRACK ? wrapper.read(Types.VAR_INT) : id / 4096;
+                id %= 4096;
+                if (id >= 256 && id <= 422 || id >= 2256 && id <= 2267) {  //item
+                    particle = Particles1_8.ICON_CRACK;
+                } else if (id >= 0 && id <= 164 || id >= 170 && id <= 175) {
+                    if (particle == Particles1_8.ICON_CRACK)
+                        particle = Particles1_8.BLOCK_CRACK;
+                } else {
+                    wrapper.cancel();
+                    return;
+                }
+                wrapper.set(Types.STRING, 0, particle.name + "_" + id + "_" + data);
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.LEVEL_PARTICLES, new PacketHandlers() {
-            @Override
-            public void register() {
-                handler(wrapper -> {
-                    final int particleId = wrapper.read(Types.INT); // Particle id
-                    Particles1_8 particle = Particles1_8.find(particleId);
-                    if (particle == null) {
-                        particle = Particles1_8.CRIT;
-                    }
-                    wrapper.write(Types.STRING, particle.name); // Particle name
+        protocol.registerClientbound(ClientboundPackets1_8.UPDATE_SIGN, wrapper -> {
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // position
 
-                });
-                read(Types.BOOLEAN); // Long distance
-                map(Types.FLOAT); // X
-                map(Types.FLOAT); // Y
-                map(Types.FLOAT); // Z
-                map(Types.FLOAT); // Offset x
-                map(Types.FLOAT); // Offset y
-                map(Types.FLOAT); // Offset z
-                map(Types.FLOAT); // Particle data
-                map(Types.INT); // Particle count
-                handler(wrapper -> {
-                    String name = wrapper.get(Types.STRING, 0);
-                    Particles1_8 particle = Particles1_8.find(name);
+            for (int i = 0; i < 4; i++) {
+                String line = wrapper.read(Types.STRING);
+                line = ChatUtil.jsonToLegacy(line);
+                line = ChatUtil.removeUnusedColor(line, '0');
 
-                    if (particle == Particles1_8.ICON_CRACK || particle == Particles1_8.BLOCK_CRACK || particle == Particles1_8.BLOCK_DUST) {
-                        int id = wrapper.read(Types.VAR_INT);
-                        int data = particle == Particles1_8.ICON_CRACK ? wrapper.read(Types.VAR_INT) : id / 4096;
-                        id %= 4096;
-                        if (id >= 256 && id <= 422 || id >= 2256 && id <= 2267) {  //item
-                            particle = Particles1_8.ICON_CRACK;
-                        } else if (id >= 0 && id <= 164 || id >= 170 && id <= 175) {
-                            if (particle == Particles1_8.ICON_CRACK)
-                                particle = Particles1_8.BLOCK_CRACK;
-                        } else {
-                            wrapper.cancel();
-                            return;
-                        }
-                        name = particle.name + "_" + id + "_" + data;
-                    }
-
-                    wrapper.set(Types.STRING, 0, name);
-                });
-            }
-        });
-
-        protocol.registerClientbound(ClientboundPackets1_8.UPDATE_SIGN, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // position
-                handler(wrapper -> {
-                    for (int i = 0; i < 4; i++) {
-                        String line = wrapper.read(Types.STRING);
-                        line = ChatUtil.jsonToLegacy(line);
-                        line = ChatUtil.removeUnusedColor(line, '0');
-
-                        if (line.length() > 15) {
-                            line = ChatColorUtil.stripColor(line);
-                            if (line.length() > 15) line = line.substring(0, 15);
-                        }
-                        wrapper.write(Types.STRING, line);
-                    }
-                });
+                if (line.length() > 15) {
+                    line = ChatColorUtil.stripColor(line);
+                    if (line.length() > 15) line = line.substring(0, 15);
+                }
+                wrapper.write(Types.STRING, line);
             }
         });
 
@@ -259,13 +219,10 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
             mapData.send(Protocol1_8To1_7_6_10.class);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_ENTITY_DATA, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // position
-                map(Types.UNSIGNED_BYTE); // action
-                map(Types.NAMED_COMPOUND_TAG, RewindTypes.COMPRESSED_NBT); // nbt
-            }
+        protocol.registerClientbound(ClientboundPackets1_8.BLOCK_ENTITY_DATA, wrapper -> {
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // position
+            wrapper.passthrough(Types.UNSIGNED_BYTE); // action
+            wrapper.passthroughAndMap(Types.NAMED_COMPOUND_TAG, RewindTypes.COMPRESSED_NBT); // nbt
         });
 
         protocol.cancelClientbound(ClientboundPackets1_8.CHANGE_DIFFICULTY);

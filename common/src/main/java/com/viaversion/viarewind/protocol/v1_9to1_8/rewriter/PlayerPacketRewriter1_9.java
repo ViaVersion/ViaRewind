@@ -93,22 +93,17 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.SET_PLAYER_TEAM, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Team name
-                map(Types.BYTE); // Mode
-                handler(wrapper -> {
-                    final byte mode = wrapper.get(Types.BYTE, 0);
-                    if (mode == 0 /* create team */ || mode == 2 /* update team info */) {
-                        wrapper.passthrough(Types.STRING); // Display name
-                        wrapper.passthrough(Types.STRING); // Prefix
-                        wrapper.passthrough(Types.STRING); // Suffix
-                        wrapper.passthrough(Types.BYTE); // Friendly fire
-                        wrapper.passthrough(Types.STRING); // Name tag visibility
-                        wrapper.read(Types.STRING); // Collision rule
-                    }
-                });
+        protocol.registerClientbound(ClientboundPackets1_9.SET_PLAYER_TEAM, wrapper -> {
+            wrapper.passthrough(Types.STRING); // Team name
+            final byte mode = wrapper.passthrough(Types.BYTE);
+
+            if (mode == 0 /* create team */ || mode == 2 /* update team info */) {
+                wrapper.passthrough(Types.STRING); // Display name
+                wrapper.passthrough(Types.STRING); // Prefix
+                wrapper.passthrough(Types.STRING); // Suffix
+                wrapper.passthrough(Types.BYTE); // Friendly fire
+                wrapper.passthrough(Types.STRING); // Name tag visibility
+                wrapper.read(Types.STRING); // Collision rule
             }
         });
 
@@ -149,75 +144,59 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.PLAYER_POSITION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.DOUBLE); // X
-                map(Types.DOUBLE); // Feet y
-                map(Types.DOUBLE); // Z
-                map(Types.FLOAT); // Yaw
-                map(Types.FLOAT); // Pitch
-                map(Types.BYTE); // Relative arguments
-                handler(wrapper -> {
-                    final PlayerPositionTracker pos = wrapper.user().get(PlayerPositionTracker.class);
-                    final int teleportId = wrapper.read(Types.VAR_INT);
+        protocol.registerClientbound(ClientboundPackets1_9.PLAYER_POSITION, wrapper -> {
+            double x = wrapper.passthrough(Types.DOUBLE);
+            double y = wrapper.passthrough(Types.DOUBLE); // Feet y
+            double z = wrapper.passthrough(Types.DOUBLE);
+            float yaw = wrapper.passthrough(Types.FLOAT);
+            float pitch = wrapper.passthrough(Types.FLOAT);
+            byte flags = wrapper.passthrough(Types.BYTE); // Relative arguments
 
-                    byte flags = wrapper.get(Types.BYTE, 0);
-                    double x = wrapper.get(Types.DOUBLE, 0);
-                    double y = wrapper.get(Types.DOUBLE, 1);
-                    double z = wrapper.get(Types.DOUBLE, 2);
-                    float yaw = wrapper.get(Types.FLOAT, 0);
-                    float pitch = wrapper.get(Types.FLOAT, 1);
+            final PlayerPositionTracker pos = wrapper.user().get(PlayerPositionTracker.class);
+            final int teleportId = wrapper.read(Types.VAR_INT);
 
-                    // 1.8 supports the rotation-relative flags (0x08/0x10) natively, and resolving them here
-                    // would snap the camera to the tracked rotation, which lags the client's live look. Keep
-                    // them on the wire and only resolve the position bits (native 1.8 servers use zero-delta
-                    // rotation-relative teleports to leave the camera untouched).
-                    wrapper.set(Types.BYTE, 0, (byte) (flags & 0x18));
+            // 1.8 supports the rotation-relative flags (0x08/0x10) natively, and resolving them here
+            // would snap the camera to the tracked rotation, which lags the client's live look. Keep
+            // them on the wire and only resolve the position bits (native 1.8 servers use zero-delta
+            // rotation-relative teleports to leave the camera untouched).
+            wrapper.set(Types.BYTE, 0, (byte) (flags & 0x18));
 
-                    if (flags != 0) {
-                        if ((flags & 0x01) != 0) {
-                            x += pos.getPosX();
-                            wrapper.set(Types.DOUBLE, 0, x);
-                        }
-                        if ((flags & 0x02) != 0) {
-                            y += pos.getPosY();
-                            wrapper.set(Types.DOUBLE, 1, y);
-                        }
-                        if ((flags & 0x04) != 0) {
-                            z += pos.getPosZ();
-                            wrapper.set(Types.DOUBLE, 2, z);
-                        }
-                        if ((flags & 0x08) != 0) {
-                            yaw += pos.getYaw(); // tracked estimate only; the wire keeps the delta
-                        }
-                        if ((flags & 0x10) != 0) {
-                            pitch += pos.getPitch();
-                        }
-                    }
-
-                    pos.setPos(x, y, z);
-                    pos.setYaw(yaw);
-                    pos.setPitch(pitch);
-                    pos.queueTeleport(teleportId, x, y, z, pos.getYaw(), pos.getPitch(), (flags & 0x18) != 0);
-                });
+            if (flags != 0) {
+                if ((flags & 0x01) != 0) {
+                    x += pos.getPosX();
+                    wrapper.set(Types.DOUBLE, 0, x);
+                }
+                if ((flags & 0x02) != 0) {
+                    y += pos.getPosY();
+                    wrapper.set(Types.DOUBLE, 1, y);
+                }
+                if ((flags & 0x04) != 0) {
+                    z += pos.getPosZ();
+                    wrapper.set(Types.DOUBLE, 2, z);
+                }
+                if ((flags & 0x08) != 0) {
+                    yaw += pos.getYaw(); // tracked estimate only; the wire keeps the delta
+                }
+                if ((flags & 0x10) != 0) {
+                    pitch += pos.getPitch();
+                }
             }
+
+            pos.setPos(x, y, z);
+            pos.setYaw(yaw);
+            pos.setPitch(pitch);
+            pos.queueTeleport(teleportId, x, y, z, pos.getYaw(), pos.getPitch(), (flags & 0x18) != 0);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_9.RESPAWN, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT); // Dimension
-                handler(wrapper -> {
-                    final ClientWorld world = wrapper.user().storables(protocol).clientWorld();
-                    final int dimension = wrapper.get(Types.INT, 0);
+        protocol.registerClientbound(ClientboundPackets1_9.RESPAWN, wrapper -> {
+            final int dimension = wrapper.passthrough(Types.INT);
 
-                    if (world.setEnvironment(dimension)) {
-                        final EntityTracker tracker = wrapper.user().getEntityTracker(protocol);
-                        tracker.clearEntities();
-                        wrapper.user().get(BossBarStorage.class).reset();
-                    }
-                });
+            final ClientWorld world = wrapper.user().storables(protocol).clientWorld();
+
+            if (world.setEnvironment(dimension)) {
+                final EntityTracker tracker = wrapper.user().getEntityTracker(protocol);
+                tracker.clearEntities();
+                wrapper.user().get(BossBarStorage.class).reset();
             }
         });
 
@@ -254,102 +233,75 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             chatMessage.scheduleSend(Protocol1_9To1_8.class);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.CHAT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Message
-                handler(wrapper -> {
-                    if (!ViaRewind.getConfig().isEnableOffhand()) {
-                        return;
-                    }
-                    final String message = wrapper.get(Types.STRING, 0);
-                    if (message.toLowerCase().trim().startsWith(ViaRewind.getConfig().getOffhandCommand())) {
-                        wrapper.cancel();
-                        final PacketWrapper swapItems = PacketWrapper.create(ServerboundPackets1_9.PLAYER_ACTION, wrapper.user());
-                        swapItems.write(Types.VAR_INT, 6);
-                        swapItems.write(Types.BLOCK_POSITION1_8, new BlockPosition(0, 0, 0));
-                        swapItems.write(Types.UNSIGNED_BYTE, (short) 255);
+        protocol.registerServerbound(ServerboundPackets1_8.CHAT, wrapper -> {
+            final String message = wrapper.passthrough(Types.STRING);
 
-                        swapItems.sendToServer(Protocol1_9To1_8.class);
-                    }
-                });
+            if (!ViaRewind.getConfig().isEnableOffhand()) {
+                return;
+            }
+            if (message.toLowerCase().trim().startsWith(ViaRewind.getConfig().getOffhandCommand())) {
+                wrapper.cancel();
+                final PacketWrapper swapItems = PacketWrapper.create(ServerboundPackets1_9.PLAYER_ACTION, wrapper.user());
+                swapItems.write(Types.VAR_INT, 6);
+                swapItems.write(Types.BLOCK_POSITION1_8, new BlockPosition(0, 0, 0));
+                swapItems.write(Types.UNSIGNED_BYTE, (short) 255);
+
+                swapItems.sendToServer(Protocol1_9To1_8.class);
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.INTERACT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Target
-                map(Types.VAR_INT); // Type
-                handler(wrapper -> {
-                    final int type = wrapper.get(Types.VAR_INT, 1);
-                    if (type == 2 /* attack */) {
-                        wrapper.passthrough(Types.FLOAT); // Target x
-                        wrapper.passthrough(Types.FLOAT); // Target y
-                        wrapper.passthrough(Types.FLOAT); // Target z
-                    }
-                    if (type == 2 /* attack */ || type == 0 /* interact */) {
-                        wrapper.write(Types.VAR_INT, 0); // Hand
-                    }
-                });
+        protocol.registerServerbound(ServerboundPackets1_8.INTERACT, wrapper -> {
+            wrapper.passthrough(Types.VAR_INT); // Target
+            final int type = wrapper.passthrough(Types.VAR_INT);
+
+            if (type == 2 /* attack */) {
+                wrapper.passthrough(Types.FLOAT); // Target x
+                wrapper.passthrough(Types.FLOAT); // Target y
+                wrapper.passthrough(Types.FLOAT); // Target z
+            }
+            if (type == 2 /* attack */ || type == 0 /* interact */) {
+                wrapper.write(Types.VAR_INT, 0); // Hand
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_STATUS_ONLY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BOOLEAN); // On ground
-                handler(wrapper -> {
-                    wrapper.user().get(PlayerPositionTracker.class).sendAnimations();
+        protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_STATUS_ONLY, wrapper -> {
 
-                    final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
-                    if (tracker.isInsideVehicle(tracker.clientEntityId())) {
-                        wrapper.cancel();
-                    }
-                });
+            wrapper.user().get(PlayerPositionTracker.class).sendAnimations();
+
+            final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
+            if (tracker.isInsideVehicle(tracker.clientEntityId())) {
+                wrapper.cancel();
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_POS, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.DOUBLE); // X
-                map(Types.DOUBLE); // Feet y
-                map(Types.DOUBLE); // Z
-                map(Types.BOOLEAN); // On ground
-                handler(wrapper -> {
-                    final PlayerPositionTracker storage = wrapper.user().get(PlayerPositionTracker.class);
-                    storage.sendAnimations();
-                    if (storage.hasPendingTeleports()) {
-                        return;
-                    }
+        protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_POS, wrapper -> {
+            final double x = wrapper.passthrough(Types.DOUBLE);
+            final double y = wrapper.passthrough(Types.DOUBLE); // Feet y
+            final double z = wrapper.passthrough(Types.DOUBLE);
+            final boolean onGround = wrapper.passthrough(Types.BOOLEAN);
 
-                    storage.setPos(wrapper.get(Types.DOUBLE, 0), wrapper.get(Types.DOUBLE, 1), wrapper.get(Types.DOUBLE, 2));
-                    storage.setOnGround(wrapper.get(Types.BOOLEAN, 0));
-                });
-                handler(wrapper -> wrapper.user().get(BossBarStorage.class).updateLocation());
+            final PlayerPositionTracker storage = wrapper.user().get(PlayerPositionTracker.class);
+            storage.sendAnimations();
+            if (!storage.hasPendingTeleports()) {
+                storage.setPos(x, y, z);
+                storage.setOnGround(onGround);
             }
+            wrapper.user().get(BossBarStorage.class).updateLocation();
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_ROT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.FLOAT); // Yaw
-                map(Types.FLOAT); // Pitch
-                map(Types.BOOLEAN); // On ground
-                handler(wrapper -> {
-                    final PlayerPositionTracker storage = wrapper.user().get(PlayerPositionTracker.class);
-                    storage.sendAnimations();
-                    if (storage.hasPendingTeleports()) {
-                        return;
-                    }
+        protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_ROT, wrapper -> {
+            final float yaw = wrapper.passthrough(Types.FLOAT);
+            final float pitch = wrapper.passthrough(Types.FLOAT);
+            final boolean onGround = wrapper.passthrough(Types.BOOLEAN);
 
-                    storage.setYaw(wrapper.get(Types.FLOAT, 0));
-                    storage.setPitch(wrapper.get(Types.FLOAT, 1));
-                    storage.setOnGround(wrapper.get(Types.BOOLEAN, 0));
-                });
-                handler(wrapper -> wrapper.user().get(BossBarStorage.class).updateLocation());
+            final PlayerPositionTracker storage = wrapper.user().get(PlayerPositionTracker.class);
+            storage.sendAnimations();
+            if (!storage.hasPendingTeleports()) {
+                storage.setYaw(yaw);
+                storage.setPitch(pitch);
+                storage.setOnGround(onGround);
             }
+            wrapper.user().get(BossBarStorage.class).updateLocation();
         });
 
         protocol.registerServerbound(ServerboundPackets1_8.MOVE_PLAYER_POS_ROT, wrapper -> {
@@ -410,24 +362,20 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.USE_ITEM_ON, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8); // Position
-                map(Types.BYTE, Types.VAR_INT); // Face
-                read(Types.ITEM1_8); // Current item
-                create(Types.VAR_INT, 0); // Hand - main
-                map(Types.BYTE, Types.UNSIGNED_BYTE); // Cursor position x
-                map(Types.BYTE, Types.UNSIGNED_BYTE); // Cursor position y
-                map(Types.BYTE, Types.UNSIGNED_BYTE); // Cursor position z
-                handler(wrapper -> {
-                    if (wrapper.get(Types.VAR_INT, 0) == -1) {
-                        wrapper.cancel();
-                        final PacketWrapper useItem = PacketWrapper.create(ServerboundPackets1_9.USE_ITEM, wrapper.user());
-                        useItem.write(Types.VAR_INT, 0);
-                        useItem.sendToServer(Protocol1_9To1_8.class);
-                    }
-                });
+        protocol.registerServerbound(ServerboundPackets1_8.USE_ITEM_ON, wrapper -> {
+            wrapper.passthrough(Types.BLOCK_POSITION1_8); // Position
+            final int face = wrapper.passthroughAndMap(Types.BYTE, Types.VAR_INT);
+            wrapper.read(Types.ITEM1_8); // Current item
+            wrapper.write(Types.VAR_INT, 0); // Hand - main
+            wrapper.passthroughAndMap(Types.BYTE, Types.UNSIGNED_BYTE); // Cursor position x
+            wrapper.passthroughAndMap(Types.BYTE, Types.UNSIGNED_BYTE); // Cursor position y
+            wrapper.passthroughAndMap(Types.BYTE, Types.UNSIGNED_BYTE); // Cursor position z
+
+            if (face == -1) {
+                wrapper.cancel();
+                final PacketWrapper useItem = PacketWrapper.create(ServerboundPackets1_9.USE_ITEM, wrapper.user());
+                useItem.write(Types.VAR_INT, 0);
+                useItem.sendToServer(Protocol1_9To1_8.class);
             }
         });
 
@@ -445,26 +393,20 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             wrapper.user().get(CooldownStorage.class).hit();
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.PLAYER_COMMAND, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT); // Entity id
-                map(Types.VAR_INT); // Action id
-                map(Types.VAR_INT); // Action parameter
-                handler(wrapper -> {
-                    final PlayerPositionTracker tracker = wrapper.user().get(PlayerPositionTracker.class);
-                    final InventoryProvider provider = Via.getManager().getProviders().get(InventoryProvider.class);
-                    final int action = wrapper.get(Types.VAR_INT, 1);
-                    if (action == 6) { // Jump with horse
-                        wrapper.set(Types.VAR_INT, 1, 7);
-                    } else if (action == 0 && provider.hasElytra(wrapper.user()) && !tracker.isOnGround()) { // Start sneaking
-                        final PacketWrapper elytra = PacketWrapper.create(ServerboundPackets1_9.PLAYER_COMMAND, wrapper.user());
-                        elytra.write(Types.VAR_INT, wrapper.get(Types.VAR_INT, 0));
-                        elytra.write(Types.VAR_INT, 8);
-                        elytra.write(Types.VAR_INT, 0);
-                        elytra.scheduleSendToServer(Protocol1_9To1_8.class);
-                    }
-                });
+        protocol.registerServerbound(ServerboundPackets1_8.PLAYER_COMMAND, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            final int action = wrapper.passthrough(Types.VAR_INT); // Action id
+
+            final PlayerPositionTracker tracker = wrapper.user().get(PlayerPositionTracker.class);
+            final InventoryProvider provider = Via.getManager().getProviders().get(InventoryProvider.class);
+            if (action == 6) { // Jump with horse
+                wrapper.set(Types.VAR_INT, 1, 7);
+            } else if (action == 0 && provider.hasElytra(wrapper.user()) && !tracker.isOnGround()) { // Start sneaking
+                final PacketWrapper elytra = PacketWrapper.create(ServerboundPackets1_9.PLAYER_COMMAND, wrapper.user());
+                elytra.write(Types.VAR_INT, entityId);
+                elytra.write(Types.VAR_INT, 8);
+                elytra.write(Types.VAR_INT, 0);
+                elytra.scheduleSendToServer(Protocol1_9To1_8.class);
             }
         });
 
@@ -483,50 +425,36 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.SIGN_UPDATE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8); // Position
-                handler(wrapper -> {
-                    for (int i = 0; i < 4; i++) {
-                        final TextComponent component = SerializerVersion.V1_8.toComponent(wrapper.read(Types.COMPONENT));
-                        wrapper.write(Types.STRING, component != null ? component.asUnformattedString() : "");
-                    }
-                });
+        protocol.registerServerbound(ServerboundPackets1_8.SIGN_UPDATE, wrapper -> {
+            wrapper.passthrough(Types.BLOCK_POSITION1_8); // Position
+
+            for (int i = 0; i < 4; i++) {
+                final TextComponent component = SerializerVersion.V1_8.toComponent(wrapper.read(Types.COMPONENT));
+                wrapper.write(Types.STRING, component != null ? component.asUnformattedString() : "");
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.COMMAND_SUGGESTION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Message
-                create(Types.BOOLEAN, false); // Has position
-                map(Types.OPTIONAL_POSITION1_8); // Looked at block (position)
-            }
+        protocol.registerServerbound(ServerboundPackets1_8.COMMAND_SUGGESTION, wrapper -> {
+            wrapper.passthrough(Types.STRING); // Message
+            wrapper.write(Types.BOOLEAN, false); // Has position
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.CLIENT_INFORMATION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Locale
-                map(Types.BYTE); // View distance
-                map(Types.BYTE, Types.VAR_INT); // Chat mode
-                map(Types.BOOLEAN); // Chat colors
-                map(Types.UNSIGNED_BYTE); // Displayed skin parts
-                create(Types.VAR_INT, 1); // Main hand
-                handler(wrapper -> {
-                    final short flags = wrapper.get(Types.UNSIGNED_BYTE, 0);
+        protocol.registerServerbound(ServerboundPackets1_8.CLIENT_INFORMATION, wrapper -> {
+            wrapper.passthrough(Types.STRING); // Locale
+            wrapper.passthrough(Types.BYTE); // View distance
+            wrapper.passthroughAndMap(Types.BYTE, Types.VAR_INT); // Chat mode
+            wrapper.passthrough(Types.BOOLEAN); // Chat colors
+            final short flags = wrapper.passthrough(Types.UNSIGNED_BYTE); // Displayed skin parts
+            wrapper.write(Types.VAR_INT, 1); // Main hand
 
-                    final PacketWrapper updateSkin = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_DATA, wrapper.user());
-                    updateSkin.write(Types.VAR_INT, wrapper.user().getEntityTracker(protocol).clientEntityId());
+            final PacketWrapper updateSkin = PacketWrapper.create(ClientboundPackets1_8.SET_ENTITY_DATA, wrapper.user());
+            updateSkin.write(Types.VAR_INT, wrapper.user().getEntityTracker(protocol).clientEntityId());
 
-                    final List<EntityData> entityData = new ArrayList<>();
-                    entityData.add(new EntityData(10, EntityDataTypes1_8.BYTE, (byte) flags));
+            final List<EntityData> entityData = new ArrayList<>();
+            entityData.add(new EntityData(10, EntityDataTypes1_8.BYTE, (byte) flags));
 
-                    updateSkin.write(Types.ENTITY_DATA_LIST1_8, entityData);
-                    updateSkin.scheduleSend(Protocol1_9To1_8.class);
-                });
-            }
+            updateSkin.write(Types.ENTITY_DATA_LIST1_8, entityData);
+            updateSkin.scheduleSend(Protocol1_9To1_8.class);
         });
 
         protocol.registerServerbound(ServerboundPackets1_8.CUSTOM_PAYLOAD, new PacketHandlers() {

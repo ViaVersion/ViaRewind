@@ -33,7 +33,6 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockChangeRecord;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.item.Item;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v1_8to1_9.data.EntityIds1_8;
 import com.viaversion.viaversion.protocols.v1_8to1_9.data.PotionIdMappings1_9;
@@ -205,27 +204,22 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
             wrapper.user().get(WindowTracker.class).remove(windowId);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_8.CONTAINER_CLICK, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BYTE); // Window id
-                map(Types.SHORT); // Slot
-                map(Types.BYTE); // Button
-                map(Types.SHORT); // Action number
-                map(Types.BYTE, Types.VAR_INT); // Mode
-                map(Types.ITEM1_8); // Clicked item
-                handler(wrapper -> handleItemToServer(wrapper.user(), wrapper.get(Types.ITEM1_8, 0)));
-                handler(wrapper -> {
-                    final byte windowId = wrapper.get(Types.BYTE, 0);
-                    final String windowType = wrapper.user().get(WindowTracker.class).get(windowId);
+        protocol.registerServerbound(ServerboundPackets1_8.CONTAINER_CLICK, wrapper -> {
+            final byte windowId = wrapper.passthrough(Types.BYTE);
+            final short slot = wrapper.passthrough(Types.SHORT);
+            wrapper.passthrough(Types.BYTE); // Button
+            wrapper.passthrough(Types.SHORT); // Action number
+            wrapper.passthroughAndMap(Types.BYTE, Types.VAR_INT); // Mode
+            final Item item = wrapper.passthrough(Types.ITEM1_8); // Clicked item
 
-                    if (windowType != null && windowType.equalsIgnoreCase("minecraft:brewing_stand")) {
-                        final short slot = wrapper.get(Types.SHORT, 0);
-                        if (slot > 3) {
-                            wrapper.set(Types.SHORT, 0, (short) (slot + 1));
-                        }
-                    }
-                });
+            handleItemToServer(wrapper.user(), item);
+
+            final String windowType = wrapper.user().get(WindowTracker.class).get(windowId);
+
+            if (windowType != null && windowType.equalsIgnoreCase("minecraft:brewing_stand")) {
+                if (slot > 3) {
+                    wrapper.set(Types.SHORT, 0, (short) (slot + 1));
+                }
             }
         });
 

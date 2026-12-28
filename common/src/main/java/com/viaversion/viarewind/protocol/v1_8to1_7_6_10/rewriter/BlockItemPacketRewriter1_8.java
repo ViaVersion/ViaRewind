@@ -32,7 +32,6 @@ import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.PlayerSessionSto
 import com.viaversion.viarewind.utils.ChatUtil;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.Item;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
@@ -67,10 +66,6 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
 
             wrapper.passthrough(Types.UNSIGNED_BYTE); // Slots
             wrapper.write(Types.BOOLEAN, true); // Use provided window title
-
-            if (windowTypeId == 11) { // Horse
-                wrapper.passthrough(Types.INT); // Entity id
-            }
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_CLOSE, wrapper -> {
@@ -79,148 +74,116 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
             wrapper.user().get(InventoryTracker.class).remove(windowId);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_SET_SLOT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BYTE); // Window id
-                map(Types.SHORT); // Slot
+        protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_SET_SLOT, wrapper -> {
+            final byte windowId = wrapper.passthrough(Types.BYTE);
+            short slot = wrapper.passthrough(Types.SHORT);
 
-                handler(wrapper -> {
-                    final short windowType = wrapper.user().get(InventoryTracker.class).get(wrapper.get(Types.BYTE, 0));
-                    final short slot = wrapper.get(Types.SHORT, 0);
-                    if (windowType == 4) { // Enchantment Table
-                        if (slot == 1) {
-                            wrapper.cancel();
-                        } else if (slot >= 2) {
-                            wrapper.set(Types.SHORT, 0, (short) (slot - 1));
-                        }
-                    }
-                });
+            final short windowType = wrapper.user().get(InventoryTracker.class).get(windowId);
+            if (windowType == 4) { // Enchantment Table
+                if (slot == 1) {
+                    wrapper.cancel();
+                } else if (slot >= 2) {
+                    slot -= 1;
+                    wrapper.set(Types.SHORT, 0, slot);
+                }
+            }
 
-                map(Types.ITEM1_8, RewindTypes.COMPRESSED_NBT_ITEM); // item
-                handler(wrapper -> handleItemToClient(wrapper.user(), wrapper.get(RewindTypes.COMPRESSED_NBT_ITEM, 0)));
+            final Item item = wrapper.passthroughAndMap(Types.ITEM1_8, RewindTypes.COMPRESSED_NBT_ITEM);
+            handleItemToClient(wrapper.user(), item);
 
-                handler(wrapper -> {
-                    final byte windowId = wrapper.get(Types.BYTE, 0);
-                    if (windowId != 0) {
-                        return;
-                    }
-                    final short slot = wrapper.get(Types.SHORT, 0);
-                    if (slot < 5 || slot > 8) {
-                        return;
-                    }
-                    final PlayerSessionStorage playerSession = wrapper.user().get(PlayerSessionStorage.class);
-                    final Item item = wrapper.get(RewindTypes.COMPRESSED_NBT_ITEM, 0);
-                    playerSession.setPlayerEquipment(wrapper.user().getProtocolInfo().getUuid(), item, 8 - slot);
+            if (windowId != 0 || slot < 5 || slot > 8) {
+                return;
+            }
+            final PlayerSessionStorage playerSession = wrapper.user().get(PlayerSessionStorage.class);
+            playerSession.setPlayerEquipment(wrapper.user().getProtocolInfo().getUuid(), item, 8 - slot);
 
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    if (tracker.isSpectator()) { // Spectator mode didn't exist in 1.7.10
-                        wrapper.cancel();
-                    }
-                });
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            if (tracker.isSpectator()) { // Spectator mode didn't exist in 1.7.10
+                wrapper.cancel();
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_SET_CONTENT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.UNSIGNED_BYTE); // Window id
+        protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_SET_CONTENT, wrapper -> {
+            final short windowId = wrapper.passthrough(Types.UNSIGNED_BYTE);
+            final short windowType = wrapper.user().get(InventoryTracker.class).get(windowId);
 
-                // remap enchantment table items
-                handler(wrapper -> {
-                    final short windowType = wrapper.user().get(InventoryTracker.class).get(wrapper.get(Types.UNSIGNED_BYTE, 0));
+            // remap enchantment table items
+            Item[] items = wrapper.read(Types.ITEM1_8_SHORT_ARRAY);
+            if (windowType == 4) { // Enchantment Table
+                Item[] old = items;
+                items = new Item[old.length - 1];
+                items[0] = old[0];
+                System.arraycopy(old, 2, items, 1, old.length - 2);
+            }
+            for (int i = 0; i < items.length; i++) {
+                items[i] = handleItemToClient(wrapper.user(), items[i]);
+            }
+            wrapper.write(RewindTypes.COMPRESSED_NBT_ITEM_ARRAY, items); // Items
 
-                    Item[] items = wrapper.read(Types.ITEM1_8_SHORT_ARRAY);
-                    if (windowType == 4) { // Enchantment Table
-                        Item[] old = items;
-                        items = new Item[old.length - 1];
-                        items[0] = old[0];
-                        System.arraycopy(old, 2, items, 1, old.length - 2);
-                    }
-                    for (int i = 0; i < items.length; i++) {
-                        items[i] = handleItemToClient(wrapper.user(), items[i]);
-                    }
-                    wrapper.write(RewindTypes.COMPRESSED_NBT_ITEM_ARRAY, items); // Items
-                });
+            if (windowId != 0) {
+                return;
+            }
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            final UUID userId = wrapper.user().getProtocolInfo().getUuid();
 
-                handler(wrapper -> {
-                    final short windowId = wrapper.get(Types.UNSIGNED_BYTE, 0);
-                    if (windowId != 0) {
-                        return;
-                    }
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    final UUID userId = wrapper.user().getProtocolInfo().getUuid();
-
-                    final Item[] items = wrapper.get(RewindTypes.COMPRESSED_NBT_ITEM_ARRAY, 0);
-                    for (int i = 5; i < 9; i++) {
-                        wrapper.user().get(PlayerSessionStorage.class).setPlayerEquipment(userId, items[i], 8 - i);
-                        if (tracker.isSpectator()) {
-                            items[i] = null;
-                        }
-                    }
-                    if (tracker.isSpectator()) {
-                        final GameProfileStorage.GameProfile profile = wrapper.user().get(GameProfileStorage.class).get(userId);
-                        if (profile != null) {
-                            items[5] = profile.getSkull();
-                        }
-                    }
-                });
+            for (int i = 5; i < 9; i++) {
+                wrapper.user().get(PlayerSessionStorage.class).setPlayerEquipment(userId, items[i], 8 - i);
+                if (tracker.isSpectator()) {
+                    items[i] = null;
+                }
+            }
+            if (tracker.isSpectator()) {
+                final GameProfileStorage.GameProfile profile = wrapper.user().get(GameProfileStorage.class).get(userId);
+                if (profile != null) {
+                    items[5] = profile.getSkull();
+                }
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_SET_DATA, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.UNSIGNED_BYTE); // Window id
-                map(Types.SHORT); // Progress bar id
-                map(Types.SHORT); // Progress bar value
+        protocol.registerClientbound(ClientboundPackets1_8.CONTAINER_SET_DATA, wrapper -> {
+            final short windowId = wrapper.passthrough(Types.UNSIGNED_BYTE);
+            final short progressBarId = wrapper.passthrough(Types.SHORT);
+            short progress = wrapper.passthrough(Types.SHORT); // Progress bar value
 
-                handler(wrapper -> {
-                    final InventoryTracker windowTracker = wrapper.user().get(InventoryTracker.class);
+            final InventoryTracker windowTracker = wrapper.user().get(InventoryTracker.class);
 
-                    final short windowId = wrapper.get(Types.UNSIGNED_BYTE, 0);
-                    final short windowType = windowTracker.get(windowId);
+            final short windowType = windowTracker.get(windowId);
 
-                    final short progressBarId = wrapper.get(Types.SHORT, 0);
-                    short progress = wrapper.get(Types.SHORT, 1);
-
-                    if (windowType == 2) { // Furnace
-                        // TODO | Proper methods (getOrCreate)=
-                        final InventoryTracker.FurnaceData furnace = windowTracker.getFurnaceData().computeIfAbsent(windowId, x -> new InventoryTracker.FurnaceData());
-                        if (progressBarId == 0 || progressBarId == 1) {
-                            if (progressBarId == 0) {
-                                furnace.fuelLeft = progress;
-                            } else {
-                                furnace.maxFuel = progress;
-                            }
-                            if (furnace.maxFuel == 0) {
-                                wrapper.cancel();
-                                return;
-                            }
-                            progress = (short) (200 * furnace.fuelLeft / furnace.maxFuel);
-                            wrapper.set(Types.SHORT, 0, (short) 1);
-                            wrapper.set(Types.SHORT, 1, progress);
-                        } else if (progressBarId == 2 || progressBarId == 3) {
-                            if (progressBarId == 2) {
-                                furnace.progress = progress;
-                            } else {
-                                furnace.maxProgress = progress;
-                            }
-                            if (furnace.maxProgress == 0) {
-                                wrapper.cancel();
-                                return;
-                            }
-                            progress = (short) (200 * furnace.progress / furnace.maxProgress);
-                            wrapper.set(Types.SHORT, 0, (short) 0);
-                            wrapper.set(Types.SHORT, 1, progress);
-                        }
-                    } else if (windowType == 4 && progressBarId > 2) { // Enchanting Table
-                        wrapper.cancel();
-                    } else if (windowType == 8) { // Anvil
-                        windowTracker.levelCost = progress;
-                        windowTracker.anvilId = windowId;
+            if (windowType == 2) { // Furnace
+                // TODO | Proper methods (getOrCreate)=
+                final InventoryTracker.FurnaceData furnace = windowTracker.getFurnaceData().computeIfAbsent(windowId, x -> new InventoryTracker.FurnaceData());
+                if (progressBarId == 0 || progressBarId == 1) {
+                    if (progressBarId == 0) {
+                        furnace.fuelLeft = progress;
+                    } else {
+                        furnace.maxFuel = progress;
                     }
-                });
+                    if (furnace.maxFuel == 0) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    progress = (short) (200 * furnace.fuelLeft / furnace.maxFuel);
+                    wrapper.set(Types.SHORT, 0, (short) 1);
+                    wrapper.set(Types.SHORT, 1, progress);
+                } else if (progressBarId == 2 || progressBarId == 3) {
+                    if (progressBarId == 2) {
+                        furnace.progress = progress;
+                    } else {
+                        furnace.maxProgress = progress;
+                    }
+                    if (furnace.maxProgress == 0) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    progress = (short) (200 * furnace.progress / furnace.maxProgress);
+                    wrapper.set(Types.SHORT, 0, (short) 0);
+                    wrapper.set(Types.SHORT, 1, progress);
+                }
+            } else if (windowType == 4 && progressBarId > 2) { // Enchanting Table
+                wrapper.cancel();
+            } else if (windowType == 8) { // Anvil
+                windowTracker.levelCost = progress;
+                windowTracker.anvilId = windowId;
             }
         });
 
@@ -230,39 +193,28 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
             wrapper.user().get(InventoryTracker.class).remove(windowId);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.CONTAINER_CLICK, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BYTE); // Window id
-                map(Types.SHORT); // Slot
-                handler(wrapper -> {
-                    final byte windowId = wrapper.get(Types.BYTE, 0); // Window id
-                    final short slot = wrapper.get(Types.SHORT, 0);
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.CONTAINER_CLICK, wrapper -> {
+            final byte windowId = wrapper.passthrough(Types.BYTE);
+            final short slot = wrapper.passthrough(Types.SHORT);
 
-                    final short windowType = wrapper.user().get(InventoryTracker.class).get(windowId);
-                    if (windowType == 4) { // Enchantment Table
-                        if (slot > 0) {
-                            wrapper.set(Types.SHORT, 0, (short) (slot + 1));
-                        }
-                    }
-                });
-                map(Types.BYTE); // Button
-                map(Types.SHORT); // Action number
-                map(Types.BYTE); // Mode
-                map(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8); // Clicked item
-
-                handler(wrapper -> handleItemToServer(wrapper.user(), wrapper.get(Types.ITEM1_8, 0)));
+            final short windowType = wrapper.user().get(InventoryTracker.class).get(windowId);
+            if (windowType == 4) { // Enchantment Table
+                if (slot > 0) {
+                    wrapper.set(Types.SHORT, 0, (short) (slot + 1));
+                }
             }
+
+            wrapper.passthrough(Types.BYTE); // Button
+            wrapper.passthrough(Types.SHORT); // Action number
+            wrapper.passthrough(Types.BYTE); // Mode
+            final Item item = wrapper.passthroughAndMap(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8); // Clicked item
+            handleItemToServer(wrapper.user(), item);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.SET_CREATIVE_MODE_SLOT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.SHORT); // Slot
-                map(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8); // Item
-
-                handler(wrapper -> handleItemToServer(wrapper.user(), wrapper.get(Types.ITEM1_8, 0)));
-            }
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.SET_CREATIVE_MODE_SLOT, wrapper -> {
+            wrapper.passthrough(Types.SHORT); // Slot
+            final Item item = wrapper.passthroughAndMap(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8);
+            handleItemToServer(wrapper.user(), item);
         });
     }
 

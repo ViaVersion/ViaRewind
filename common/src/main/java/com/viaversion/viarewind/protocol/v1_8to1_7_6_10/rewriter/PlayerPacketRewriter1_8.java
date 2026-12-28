@@ -70,191 +70,150 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
 
     @Override
     protected void registerPackets() {
-        protocol.registerClientbound(ClientboundPackets1_8.CHAT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.COMPONENT); // Chat message
+        protocol.registerClientbound(ClientboundPackets1_8.CHAT, wrapper -> {
+            final JsonElement json = wrapper.passthrough(Types.COMPONENT); // Chat message
 
-                handler(wrapper -> {
-                    final JsonElement json = wrapper.get(Types.COMPONENT, 0);
-                    final int position = wrapper.read(Types.BYTE);
+            final int position = wrapper.read(Types.BYTE);
 
-                    if (position == 2) { // Above hotbar
-                        wrapper.cancel();
-                        return;
-                    }
+            if (position == 2) { // Above hotbar
+                wrapper.cancel();
+                return;
+            }
 
-                    ChatItemRewriter.toClient(protocol, wrapper.user(), json);
-                    List<JsonObject> splitComponents = ChatNewlineRewriter.splitChatComponentByNewline(json);
+            ChatItemRewriter.toClient(protocol, wrapper.user(), json);
+            List<JsonObject> splitComponents = ChatNewlineRewriter.splitChatComponentByNewline(json);
 
-                    if (splitComponents.size() > 1) {
-                        wrapper.cancel();
+            if (splitComponents.size() > 1) {
+                wrapper.cancel();
 
-                        for (JsonObject split : splitComponents) {
-                            PacketWrapper newWrapper = wrapper.create(ClientboundPackets1_7_2_5.CHAT);
-                            newWrapper.write(Types.COMPONENT, split);
-                            newWrapper.send(Protocol1_8To1_7_6_10.class);
-                        }
-                    }
-                });
+                for (JsonObject split : splitComponents) {
+                    PacketWrapper newWrapper = wrapper.create(ClientboundPackets1_7_2_5.CHAT);
+                    newWrapper.write(Types.COMPONENT, split);
+                    newWrapper.send(Protocol1_8To1_7_6_10.class);
+                }
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.SET_DEFAULT_SPAWN_POSITION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Spawn position
+        protocol.registerClientbound(ClientboundPackets1_8.SET_DEFAULT_SPAWN_POSITION, wrapper -> {
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Spawn position
+        });
+
+        protocol.registerClientbound(ClientboundPackets1_8.SET_HEALTH, wrapper -> {
+            wrapper.passthrough(Types.FLOAT); // Health
+            wrapper.passthroughAndMap(Types.VAR_INT, Types.SHORT); // Food
+        });
+
+        protocol.registerClientbound(ClientboundPackets1_8.RESPAWN, wrapper -> {
+            final int dimension = wrapper.passthrough(Types.INT);
+            wrapper.passthrough(Types.UNSIGNED_BYTE); // Difficulty
+            short gameMode = wrapper.passthrough(Types.UNSIGNED_BYTE);
+
+            if (ViaRewind.getConfig().isReplaceAdventureMode() && gameMode == 2) {
+                gameMode = 0;
+                wrapper.set(Types.UNSIGNED_BYTE, 1, gameMode);
+            }
+
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            tracker.setClientEntityGameMode(gameMode);
+
+            // Clear entities on dimension change and re-track player
+            final ClientWorld world = wrapper.user().storables(protocol).clientWorld();
+            if (world.setEnvironment(dimension)) {
+                tracker.clearEntities();
+                tracker.addPlayer(tracker.clientEntityId(), wrapper.user().getProtocolInfo().getUuid());
+            }
+
+            if (tracker.getEntityData().isEmpty()) {
+                return;
+            }
+
+            // On 1.8 clients when the player respawns it keeps all metadata and sets player back to max HP
+            // 1.7 clients do not copy the metadata but do set the health to max HP
+            // to match the same client logic we remove the HP metadata as otherwise the client would be set to their old HP before respawning
+            final List<EntityData> entityDataList = new ArrayList<>(tracker.getEntityData());
+            entityDataList.removeIf(entityData -> entityData.id() == 6);
+
+            final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_ENTITY_DATA, wrapper.user());
+            setEntityData.write(Types.INT, tracker.clientEntityId());
+            setEntityData.write(RewindTypes.ENTITY_DATA_LIST1_7, entityDataList);
+            setEntityData.sendAfter(wrapper, Protocol1_8To1_7_6_10.class);
+        });
+
+        protocol.registerClientbound(ClientboundPackets1_8.PLAYER_POSITION, wrapper -> {
+            final double x = wrapper.passthrough(Types.DOUBLE);
+            double y = wrapper.passthrough(Types.DOUBLE);
+            final double z = wrapper.passthrough(Types.DOUBLE);
+            final float yaw = wrapper.passthrough(Types.FLOAT);
+            final float pitch = wrapper.passthrough(Types.FLOAT);
+
+            final PlayerSessionStorage playerSession = wrapper.user().get(PlayerSessionStorage.class);
+            final int flags = wrapper.read(Types.BYTE);
+
+            // x, y, and z
+            if ((flags & 0x01) == 0x01) wrapper.set(Types.DOUBLE, 0, x + playerSession.getPosX());
+            if ((flags & 0x02) == 0x02) y += playerSession.getPosY();
+
+            playerSession.receivedPosY = y;
+            wrapper.set(Types.DOUBLE, 1, y + 1.62F);
+
+            if ((flags & 0x04) == 0x04) wrapper.set(Types.DOUBLE, 2, z + playerSession.getPosZ());
+
+            // yaw and pitch
+            if ((flags & 0x08) == 0x08) wrapper.set(Types.FLOAT, 0, yaw + playerSession.yaw);
+            if ((flags & 0x10) == 0x10) wrapper.set(Types.FLOAT, 1, pitch + playerSession.pitch);
+
+            wrapper.write(Types.BOOLEAN, playerSession.onGround);
+
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            if (!Objects.equals(tracker.spectatingClientEntityId, tracker.clientEntityIdOrNull())) {
+                wrapper.cancel();
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.SET_HEALTH, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.FLOAT); // Health
-                map(Types.VAR_INT, Types.SHORT); // Food
-                map(Types.FLOAT); // Food saturation
-            }
+        protocol.registerClientbound(ClientboundPackets1_8.SET_EXPERIENCE, wrapper -> {
+            wrapper.passthrough(Types.FLOAT); // Experience bar
+            wrapper.passthroughAndMap(Types.VAR_INT, Types.SHORT); // Level
+            wrapper.passthroughAndMap(Types.VAR_INT, Types.SHORT); // Total experience
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.RESPAWN, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT); // Dimension
-                map(Types.UNSIGNED_BYTE); // Difficulty
-                map(Types.UNSIGNED_BYTE); // Game mode
-                handler(wrapper -> {
-                    if (ViaRewind.getConfig().isReplaceAdventureMode()) {
-                        if (wrapper.get(Types.UNSIGNED_BYTE, 1) == 2) {
-                            wrapper.set(Types.UNSIGNED_BYTE, 1, (short) 0);
-                        }
+        protocol.registerClientbound(ClientboundPackets1_8.GAME_EVENT, wrapper -> {
+            final short reason = wrapper.passthrough(Types.UNSIGNED_BYTE);
+            final float value = wrapper.passthrough(Types.FLOAT);
+
+            if (reason != 3) return; // Change game mode
+            int gameMode = (int) value;
+
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            if (gameMode == 3 || tracker.isSpectator()) {
+                UUID myId = wrapper.user().getProtocolInfo().getUuid();
+                Item[] equipment = new Item[4];
+                if (gameMode == 3) {
+                    GameProfileStorage.GameProfile profile = wrapper.user().get(GameProfileStorage.class).get(myId);
+                    equipment[3] = profile == null ? null : profile.getSkull();
+                } else {
+                    for (int i = 0; i < equipment.length; i++) {
+                        equipment[i] = wrapper.user().get(PlayerSessionStorage.class).getPlayerEquipment(myId, i);
                     }
+                }
 
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    tracker.setClientEntityGameMode(wrapper.get(Types.UNSIGNED_BYTE, 1));
-
-                    final int dimension = wrapper.get(Types.INT, 0);
-
-                    // Clear entities on dimension change and re-track player
-                    final ClientWorld world = wrapper.user().storables(protocol).clientWorld();
-                    if (world.setEnvironment(dimension)) {
-                        tracker.clearEntities();
-                        tracker.addPlayer(tracker.clientEntityId(), wrapper.user().getProtocolInfo().getUuid());
-                    }
-
-                    if (tracker.getEntityData().isEmpty()) {
-                        return;
-                    }
-
-                    // On 1.8 clients when the player respawns it keeps all metadata and sets player back to max HP
-                    // 1.7 clients do not copy the metadata but do set the health to max HP
-                    // to match the same client logic we remove the HP metadata as otherwise the client would be set to their old HP before respawning
-                    final List<EntityData> entityDataList = new ArrayList<>(tracker.getEntityData());
-                    entityDataList.removeIf(entityData -> entityData.id() == 6);
-
-                    final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_ENTITY_DATA, wrapper.user());
-                    setEntityData.write(Types.INT, tracker.clientEntityId());
-                    setEntityData.write(RewindTypes.ENTITY_DATA_LIST1_7, entityDataList);
-                    setEntityData.sendAfter(wrapper, Protocol1_8To1_7_6_10.class);
-                });
+                for (int i = 0; i < equipment.length; i++) {
+                    PacketWrapper setSlot = PacketWrapper.create(ClientboundPackets1_7_2_5.CONTAINER_SET_SLOT, wrapper.user());
+                    setSlot.write(Types.BYTE, (byte) 0);
+                    setSlot.write(Types.SHORT, (short) (8 - i));
+                    setSlot.write(RewindTypes.COMPRESSED_NBT_ITEM, equipment[i]);
+                    setSlot.scheduleSend(Protocol1_8To1_7_6_10.class);
+                }
             }
+
+            if (gameMode == 2 && ViaRewind.getConfig().isReplaceAdventureMode()) {
+                gameMode = 0;
+                wrapper.set(Types.FLOAT, 0, 0.0f);
+            }
+            tracker.setClientEntityGameMode(gameMode);
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.PLAYER_POSITION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.DOUBLE); // X
-                map(Types.DOUBLE); // Y
-                map(Types.DOUBLE); // Z
-                map(Types.FLOAT); // Yaw
-                map(Types.FLOAT); // Pitch
-                handler(wrapper -> {
-                    final double x = wrapper.get(Types.DOUBLE, 0);
-                    double y = wrapper.get(Types.DOUBLE, 1);
-                    final double z = wrapper.get(Types.DOUBLE, 2);
-
-                    final float yaw = wrapper.get(Types.FLOAT, 0);
-                    final float pitch = wrapper.get(Types.FLOAT, 1);
-
-                    final PlayerSessionStorage playerSession = wrapper.user().get(PlayerSessionStorage.class);
-                    final int flags = wrapper.read(Types.BYTE);
-
-                    // x, y, and z
-                    if ((flags & 0x01) == 0x01) wrapper.set(Types.DOUBLE, 0, x + playerSession.getPosX());
-                    if ((flags & 0x02) == 0x02) y += playerSession.getPosY();
-
-                    playerSession.receivedPosY = y;
-                    wrapper.set(Types.DOUBLE, 1, y + 1.62F);
-
-                    if ((flags & 0x04) == 0x04) wrapper.set(Types.DOUBLE, 2, z + playerSession.getPosZ());
-
-                    // yaw and pitch
-                    if ((flags & 0x08) == 0x08) wrapper.set(Types.FLOAT, 0, yaw + playerSession.yaw);
-                    if ((flags & 0x10) == 0x10) wrapper.set(Types.FLOAT, 1, pitch + playerSession.pitch);
-
-                    wrapper.write(Types.BOOLEAN, playerSession.onGround);
-
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    if (!Objects.equals(tracker.spectatingClientEntityId, tracker.clientEntityIdOrNull())) {
-                        wrapper.cancel();
-                    }
-                });
-            }
-        });
-
-        protocol.registerClientbound(ClientboundPackets1_8.SET_EXPERIENCE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.FLOAT); // Experience bar
-                map(Types.VAR_INT, Types.SHORT); // Level
-                map(Types.VAR_INT, Types.SHORT); // Total experience
-            }
-        });
-
-        protocol.registerClientbound(ClientboundPackets1_8.GAME_EVENT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.UNSIGNED_BYTE); // Reason
-                map(Types.FLOAT); // Value
-                handler(wrapper -> {
-                    if (wrapper.get(Types.UNSIGNED_BYTE, 0) != 3) return; // Change game mode
-                    int gameMode = wrapper.get(Types.FLOAT, 0).intValue();
-
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    if (gameMode == 3 || tracker.isSpectator()) {
-                        UUID myId = wrapper.user().getProtocolInfo().getUuid();
-                        Item[] equipment = new Item[4];
-                        if (gameMode == 3) {
-                            GameProfileStorage.GameProfile profile = wrapper.user().get(GameProfileStorage.class).get(myId);
-                            equipment[3] = profile == null ? null : profile.getSkull();
-                        } else {
-                            for (int i = 0; i < equipment.length; i++) {
-                                equipment[i] = wrapper.user().get(PlayerSessionStorage.class).getPlayerEquipment(myId, i);
-                            }
-                        }
-
-                        for (int i = 0; i < equipment.length; i++) {
-                            PacketWrapper setSlot = PacketWrapper.create(ClientboundPackets1_7_2_5.CONTAINER_SET_SLOT, wrapper.user());
-                            setSlot.write(Types.BYTE, (byte) 0);
-                            setSlot.write(Types.SHORT, (short) (8 - i));
-                            setSlot.write(RewindTypes.COMPRESSED_NBT_ITEM, equipment[i]);
-                            setSlot.scheduleSend(Protocol1_8To1_7_6_10.class);
-                        }
-                    }
-
-                    if (gameMode == 2 && ViaRewind.getConfig().isReplaceAdventureMode()) {
-                        gameMode = 0;
-                        wrapper.set(Types.FLOAT, 0, 0.0f);
-                    }
-                    tracker.setClientEntityGameMode(gameMode);
-                });
-            }
-        });
-
-        protocol.registerClientbound(ClientboundPackets1_8.OPEN_SIGN_EDITOR, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Position
-            }
+        protocol.registerClientbound(ClientboundPackets1_8.OPEN_SIGN_EDITOR, wrapper -> {
+            wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Position
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.PLAYER_INFO, wrapper -> {
@@ -450,57 +409,49 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             }
         });
 
-        protocol.registerClientbound(ClientboundPackets1_8.SET_TITLES, null, new PacketHandlers() {
-            @Override
-            public void register() {
-                handler(wrapper -> {
-                    wrapper.cancel();
-                    final int action = wrapper.read(Types.VAR_INT);
-                    final TitleRenderProvider provider = Via.getManager().getProviders().get(TitleRenderProvider.class);
-                    if (provider == null) {
-                        return;
-                    }
-                    final UUID uuid = wrapper.user().getProtocolInfo().getUuid();
-                    switch (action) {
-                        case 0:
-                            provider.setTitle(uuid, wrapper.read(Types.STRING));
-                            break;
-                        case 1:
-                            provider.setSubTitle(uuid, wrapper.read(Types.STRING));
-                            break;
-                        case 2:
-                            provider.setTimings(uuid, wrapper.read(Types.INT), wrapper.read(Types.INT), wrapper.read(Types.INT));
-                            break;
-                        case 3:
-                            provider.clear(uuid);
-                            break;
-                        case 4:
-                            provider.reset(uuid);
-                            break;
-                    }
-                });
+        protocol.registerClientbound(ClientboundPackets1_8.SET_TITLES, null, wrapper -> {
+            wrapper.cancel();
+            final int action = wrapper.read(Types.VAR_INT);
+            final TitleRenderProvider provider = Via.getManager().getProviders().get(TitleRenderProvider.class);
+            if (provider == null) {
+                return;
+            }
+            final UUID uuid = wrapper.user().getProtocolInfo().getUuid();
+            switch (action) {
+                case 0:
+                    provider.setTitle(uuid, wrapper.read(Types.STRING));
+                    break;
+                case 1:
+                    provider.setSubTitle(uuid, wrapper.read(Types.STRING));
+                    break;
+                case 2:
+                    provider.setTimings(uuid, wrapper.read(Types.INT), wrapper.read(Types.INT), wrapper.read(Types.INT));
+                    break;
+                case 3:
+                    provider.clear(uuid);
+                    break;
+                case 4:
+                    provider.reset(uuid);
+                    break;
             }
         });
 
         protocol.cancelClientbound(ClientboundPackets1_8.TAB_LIST);
         protocol.cancelClientbound(ClientboundPackets1_8.PLAYER_COMBAT);
 
-        protocol.registerClientbound(ClientboundPackets1_8.RESOURCE_PACK, ClientboundPackets1_7_2_5.CUSTOM_PAYLOAD, new PacketHandlers() {
-            @Override
-            public void register() {
-                create(Types.STRING, "MC|RPack");
-                handler(wrapper -> {
-                    final ByteBuf buf = ByteBufAllocator.DEFAULT.buffer();
-                    try {
-                        // Url
-                        Types.STRING.write(buf, wrapper.read(Types.STRING));
-                        wrapper.write(Types.SHORT_BYTE_ARRAY, Types.REMAINING_BYTES.read(buf));
-                    } finally {
-                        buf.release();
-                    }
-                });
-                read(Types.STRING); // Hash
+        protocol.registerClientbound(ClientboundPackets1_8.RESOURCE_PACK, ClientboundPackets1_7_2_5.CUSTOM_PAYLOAD, wrapper -> {
+            wrapper.write(Types.STRING, "MC|RPack");
+
+            final ByteBuf buf = ByteBufAllocator.DEFAULT.buffer();
+            try {
+                // Url
+                Types.STRING.write(buf, wrapper.read(Types.STRING));
+                wrapper.write(Types.SHORT_BYTE_ARRAY, Types.REMAINING_BYTES.read(buf));
+            } finally {
+                buf.release();
             }
+
+            wrapper.read(Types.STRING); // Hash
         });
 
         protocol.registerServerbound(ServerboundPackets1_7_2_5.CHAT, wrapper -> {
@@ -527,56 +478,47 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.INTERACT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT, Types.VAR_INT); // Entity id
-                map(Types.BYTE, Types.VAR_INT); // Mode
-                handler(wrapper -> {
-                    final int mode = wrapper.get(Types.VAR_INT, 1);
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    final int entityId = tracker.getHologramIdWithExtra(wrapper.get(Types.VAR_INT, 0));
-                    final PlayerSessionStorage position = wrapper.user().get(PlayerSessionStorage.class);
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.INTERACT, wrapper -> {
+            final int targetId = wrapper.passthroughAndMap(Types.INT, Types.VAR_INT); // Entity id
+            final int mode = wrapper.passthroughAndMap(Types.BYTE, Types.VAR_INT);
 
-                    if (entityId == -1) {
-                        return;
-                    }
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            final int entityId = tracker.getHologramIdWithExtra(targetId);
+            final PlayerSessionStorage position = wrapper.user().get(PlayerSessionStorage.class);
 
-                    wrapper.set(Types.VAR_INT, 0, entityId);
-
-                    if (mode != 0) {
-                        return;
-                    }
-
-                    final AABB boundingBox = tracker.getHolograms().get(entityId).getBoundingBox();
-
-                    Vector3d pos = new Vector3d(position.getPosX(), position.getPosY() + 1.8, position.getPosZ());
-                    double yaw = Math.toRadians(position.yaw);
-                    double pitch = Math.toRadians(position.pitch);
-
-                    Vector3d dir = new Vector3d(-Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
-                    Ray3d ray = new Ray3d(pos, dir);
-                    Vector3d intersection = RayTracing.trace(ray, boundingBox, 5.0);
-
-                    if (intersection == null) {
-                        return;
-                    }
-                    intersection.substract(boundingBox.getMin());
-
-                    wrapper.set(Types.VAR_INT, 1, 2);
-                    wrapper.write(Types.FLOAT, (float) intersection.getX());
-                    wrapper.write(Types.FLOAT, (float) intersection.getY());
-                    wrapper.write(Types.FLOAT, (float) intersection.getZ());
-                });
+            if (entityId == -1) {
+                return;
             }
+
+            wrapper.set(Types.VAR_INT, 0, entityId);
+
+            if (mode != 0) {
+                return;
+            }
+
+            final AABB boundingBox = tracker.getHolograms().get(entityId).getBoundingBox();
+
+            Vector3d pos = new Vector3d(position.getPosX(), position.getPosY() + 1.8, position.getPosZ());
+            double yaw = Math.toRadians(position.yaw);
+            double pitch = Math.toRadians(position.pitch);
+
+            Vector3d dir = new Vector3d(-Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
+            Ray3d ray = new Ray3d(pos, dir);
+            Vector3d intersection = RayTracing.trace(ray, boundingBox, 5.0);
+
+            if (intersection == null) {
+                return;
+            }
+            intersection.substract(boundingBox.getMin());
+
+            wrapper.set(Types.VAR_INT, 1, 2);
+            wrapper.write(Types.FLOAT, (float) intersection.getX());
+            wrapper.write(Types.FLOAT, (float) intersection.getY());
+            wrapper.write(Types.FLOAT, (float) intersection.getZ());
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.MOVE_PLAYER_STATUS_ONLY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BOOLEAN); // On ground
-                handler(wrapper -> wrapper.user().get(PlayerSessionStorage.class).onGround = wrapper.get(Types.BOOLEAN, 0));
-            }
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.MOVE_PLAYER_STATUS_ONLY, wrapper -> {
+            wrapper.user().get(PlayerSessionStorage.class).onGround = wrapper.passthrough(Types.BOOLEAN);
         });
 
         protocol.registerServerbound(ServerboundPackets1_7_2_5.MOVE_PLAYER_POS, wrapper -> {
@@ -610,43 +552,33 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             storage.onGround = wrapper.passthrough(Types.BOOLEAN);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_ACTION, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(Types.VAR_INT); // Status
-                map(RewindTypes.U_BYTE_POSITION, Types.BLOCK_POSITION1_8); // Position
-                handler(wrapper -> {
-                    // 1.7 uses 255 as "no face"
-                    // 1.8 changed this to only be in the range EnumFacing range (0-5) and uses DOWN when no face is used
-                    // This properly rewrites invalid values to the 1.8 equivalent
-                    int face = wrapper.read(Types.UNSIGNED_BYTE);
-                    if (face > 5) {
-                        face = 0;
-                    }
-                    wrapper.write(Types.UNSIGNED_BYTE, (short) face);
-                });
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_ACTION, wrapper -> {
+            wrapper.passthrough(Types.VAR_INT); // Status
+            wrapper.passthroughAndMap(RewindTypes.U_BYTE_POSITION, Types.BLOCK_POSITION1_8); // Position
+
+            // 1.7 uses 255 as "no face"
+            // 1.8 changed this to only be in the range EnumFacing range (0-5) and uses DOWN when no face is used
+            // This properly rewrites invalid values to the 1.8 equivalent
+            int face = wrapper.read(Types.UNSIGNED_BYTE);
+            if (face > 5) {
+                face = 0;
             }
+            wrapper.write(Types.UNSIGNED_BYTE, (short) face);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.USE_ITEM_ON, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(RewindTypes.U_BYTE_POSITION, Types.BLOCK_POSITION1_8); // Position
-                map(Types.BYTE); // Direction
-                map(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8); // Item
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.USE_ITEM_ON, wrapper -> {
+            final BlockPosition position = wrapper.passthroughAndMap(RewindTypes.U_BYTE_POSITION, Types.BLOCK_POSITION1_8);
+            final byte direction = wrapper.passthrough(Types.BYTE);
+            final Item item = wrapper.passthroughAndMap(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8);
 
-                handler(wrapper -> {
-                    final BlockPosition position = wrapper.get(Types.BLOCK_POSITION1_8, 0);
-                    final byte direction = wrapper.get(Types.BYTE, 0);
-                    // 1.7 serializes the Y component as an unsigned byte, turning the
-                    // use-in-air position from (-1, -1, -1) into (-1, 255, -1).
-                    // we change that back to -1 for Y like 1.8 clients
-                    if (position.x() == -1 && position.y() == 255 && position.z() == -1 && direction == -1) {
-                        wrapper.set(Types.BLOCK_POSITION1_8, 0, new BlockPosition(-1, -1, -1));
-                    }
-                });
-                handler(wrapper -> protocol.getItemRewriter().handleItemToServer(wrapper.user(), wrapper.get(Types.ITEM1_8, 0)));
+            // 1.7 serializes the Y component as an unsigned byte, turning the
+            // use-in-air position from (-1, -1, -1) into (-1, 255, -1).
+            // we change that back to -1 for Y like 1.8 clients
+            if (position.x() == -1 && position.y() == 255 && position.z() == -1 && direction == -1) {
+                wrapper.set(Types.BLOCK_POSITION1_8, 0, new BlockPosition(-1, -1, -1));
             }
+
+            protocol.getItemRewriter().handleItemToServer(wrapper.user(), item);
         });
 
         protocol.registerServerbound(ServerboundPackets1_7_2_5.SWING, wrapper -> {
@@ -679,85 +611,67 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             animate.send(Protocol1_8To1_7_6_10.class);
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_COMMAND, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT, Types.VAR_INT); // Entity id
-                handler(wrapper -> wrapper.write(Types.VAR_INT, wrapper.read(Types.BYTE) - 1)); // Action id
-                map(Types.INT, Types.VAR_INT); // Action parameter
-                handler(wrapper -> {
-                    final int action = wrapper.get(Types.VAR_INT, 1);
-                    if (action == 3 || action == 4) {
-                        final PlayerSessionStorage storage = wrapper.user().get(PlayerSessionStorage.class);
-                        storage.sprinting = action == 3;
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_COMMAND, wrapper -> {
+            wrapper.passthroughAndMap(Types.INT, Types.VAR_INT); // Entity id
+            final int action = wrapper.read(Types.BYTE) - 1;
+            wrapper.write(Types.VAR_INT, action);
+            wrapper.passthroughAndMap(Types.INT, Types.VAR_INT); // Action parameter
 
-                        final PacketWrapper abilities = PacketWrapper.create(ClientboundPackets1_7_2_5.PLAYER_ABILITIES, wrapper.user());
-                        abilities.write(Types.BYTE, storage.combineAbilities());
-                        abilities.write(Types.FLOAT, storage.sprinting ? storage.flySpeed * 2.0f : storage.flySpeed);
-                        abilities.write(Types.FLOAT, storage.walkSpeed);
-                        abilities.scheduleSend(Protocol1_8To1_7_6_10.class);
-                    }
-                });
+            if (action == 3 || action == 4) {
+                final PlayerSessionStorage storage = wrapper.user().get(PlayerSessionStorage.class);
+                storage.sprinting = action == 3;
+
+                final PacketWrapper abilities = PacketWrapper.create(ClientboundPackets1_7_2_5.PLAYER_ABILITIES, wrapper.user());
+                abilities.write(Types.BYTE, storage.combineAbilities());
+                abilities.write(Types.FLOAT, storage.sprinting ? storage.flySpeed * 2.0f : storage.flySpeed);
+                abilities.write(Types.FLOAT, storage.walkSpeed);
+                abilities.scheduleSend(Protocol1_8To1_7_6_10.class);
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_INPUT, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.FLOAT); // Sideways
-                map(Types.FLOAT); // Forwards
-                handler(wrapper -> {
-                    final boolean jump = wrapper.read(Types.BOOLEAN);
-                    final boolean unmount = wrapper.read(Types.BOOLEAN);
-                    byte flags = 0;
-                    if (jump) flags += 0x01;
-                    if (unmount) flags += 0x02;
-                    wrapper.write(Types.BYTE, flags);
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_INPUT, wrapper -> {
+            wrapper.passthrough(Types.FLOAT); // Sideways
+            wrapper.passthrough(Types.FLOAT); // Forwards
 
-                    if (!unmount) {
-                        return;
-                    }
-                    final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-                    if (tracker.spectatingClientEntityId != tracker.clientEntityId()) {
-                        PacketWrapper sneakPacket = PacketWrapper.create(ServerboundPackets1_8.PLAYER_COMMAND, wrapper.user());
-                        sneakPacket.write(Types.VAR_INT, tracker.clientEntityId());
-                        sneakPacket.write(Types.VAR_INT, 0); // Start sneaking
-                        sneakPacket.write(Types.VAR_INT, 0); // Action parameter
+            final boolean jump = wrapper.read(Types.BOOLEAN);
+            final boolean unmount = wrapper.read(Types.BOOLEAN);
+            byte flags = 0;
+            if (jump) flags += 0x01;
+            if (unmount) flags += 0x02;
+            wrapper.write(Types.BYTE, flags);
 
-                        sneakPacket.scheduleSendToServer(Protocol1_8To1_7_6_10.class);
-                    }
-                });
+            if (!unmount) {
+                return;
+            }
+            final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
+            if (tracker.spectatingClientEntityId != tracker.clientEntityId()) {
+                PacketWrapper sneakPacket = PacketWrapper.create(ServerboundPackets1_8.PLAYER_COMMAND, wrapper.user());
+                sneakPacket.write(Types.VAR_INT, tracker.clientEntityId());
+                sneakPacket.write(Types.VAR_INT, 0); // Start sneaking
+                sneakPacket.write(Types.VAR_INT, 0); // Action parameter
+
+                sneakPacket.scheduleSendToServer(Protocol1_8To1_7_6_10.class);
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.SIGN_UPDATE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(RewindTypes.SHORT_POSITION, Types.BLOCK_POSITION1_8); // Position
-                handler(wrapper -> {
-                    for (int i = 0; i < 4; i++) {
-                        final String line = wrapper.read(Types.STRING);
-                        wrapper.write(Types.COMPONENT, ComponentUtil.legacyToJson(line));
-                    }
-                });
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.SIGN_UPDATE, wrapper -> {
+            wrapper.passthroughAndMap(RewindTypes.SHORT_POSITION, Types.BLOCK_POSITION1_8); // Position
+
+            for (int i = 0; i < 4; i++) {
+                final String line = wrapper.read(Types.STRING);
+                wrapper.write(Types.COMPONENT, ComponentUtil.legacyToJson(line));
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_ABILITIES, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.BYTE); // Flags
-                map(Types.FLOAT); // Fly speed
-                map(Types.FLOAT); // Walk speed
-                handler(wrapper -> {
-                    final PlayerSessionStorage storage = wrapper.user().get(PlayerSessionStorage.class);
-                    if (storage.allowFly) {
-                        final byte flags = wrapper.get(Types.BYTE, 0);
-                        storage.flying = (flags & 2) == 2;
-                    }
-                    wrapper.set(Types.FLOAT, 0, storage.flySpeed);
-                });
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.PLAYER_ABILITIES, wrapper -> {
+            final byte flags = wrapper.passthrough(Types.BYTE);
+            wrapper.passthrough(Types.FLOAT); // Fly speed
+
+            final PlayerSessionStorage storage = wrapper.user().get(PlayerSessionStorage.class);
+            if (storage.allowFly) {
+                storage.flying = (flags & 2) == 2;
             }
+            wrapper.set(Types.FLOAT, 0, storage.flySpeed);
         });
 
         protocol.registerServerbound(ServerboundPackets1_7_2_5.COMMAND_SUGGESTION, wrapper -> {
@@ -782,101 +696,92 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             }
         });
 
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.CLIENT_INFORMATION, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Locale
-                map(Types.BYTE); // View distance
-                map(Types.BYTE); // Chat flags
-                map(Types.BOOLEAN); // Chat colours
-                read(Types.BYTE); // Difficulty
-                handler(wrapper -> {
-                    final boolean showCape = wrapper.read(Types.BOOLEAN);
-                    wrapper.write(Types.UNSIGNED_BYTE, (short) (showCape ? 127 : 126));
-                });
-            }
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.CLIENT_INFORMATION, wrapper -> {
+            wrapper.passthrough(Types.STRING); // Locale
+            wrapper.passthrough(Types.BYTE); // View distance
+            wrapper.passthrough(Types.BYTE); // Chat flags
+            wrapper.passthrough(Types.BOOLEAN); // Chat colours
+            wrapper.read(Types.BYTE); // Difficulty
+
+            final boolean showCape = wrapper.read(Types.BOOLEAN);
+            wrapper.write(Types.UNSIGNED_BYTE, (short) (showCape ? 127 : 126));
         });
 
         // 1.7.10 custom payload constructor (String, ByteBuf) uses byteBuf.array(), so it sends the whole backing array capacity, not only the written bytes
         // After reading the proper packet data we discard the remaining bytes
-        protocol.registerServerbound(ServerboundPackets1_7_2_5.CUSTOM_PAYLOAD, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // Channel
-                read(Types.SHORT); // Length
-                handler(wrapper -> {
-                    final String channel = wrapper.get(Types.STRING, 0);
-                    switch (channel) {
-                        case "MC|TrSel": {
-                            wrapper.passthrough(Types.INT);
-                            wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
-                            break;
-                        }
-                        case "MC|AdvCdm": {
-                            final byte commandBlockType = wrapper.passthrough(Types.BYTE);
-                            if (commandBlockType == 0) { // Block
-                                wrapper.passthrough(Types.INT); // X
-                                wrapper.passthrough(Types.INT); // Y
-                                wrapper.passthrough(Types.INT); // Z
-                            } else if (commandBlockType == 1) { // Minecart
-                                wrapper.passthrough(Types.INT); // Entity id
-                            }
-                            wrapper.passthrough(Types.STRING); // Command
-                            wrapper.write(Types.BOOLEAN, true); // Track output, added in 1.8, default to true
-                            wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
-                            break;
-                        }
-                        case "MC|Beacon": {
-                            wrapper.passthrough(Types.INT); // Primary effect
-                            wrapper.passthrough(Types.INT); // Secondary effect
-                            wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
-                            break;
-                        }
-                        case "MC|ItemName": {
-                            final byte[] data = wrapper.read(Types.REMAINING_BYTES);
-                            wrapper.write(Types.STRING, new String(data, StandardCharsets.UTF_8));
+        protocol.registerServerbound(ServerboundPackets1_7_2_5.CUSTOM_PAYLOAD, wrapper -> {
+            final String channel = wrapper.passthrough(Types.STRING);
+            wrapper.read(Types.SHORT); // Length
 
-                            final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
-                            final PacketWrapper updateCost = PacketWrapper.create(ClientboundPackets1_7_2_5.CONTAINER_SET_DATA, wrapper.user());
-                            updateCost.write(Types.UNSIGNED_BYTE, tracker.anvilId);
-                            updateCost.write(Types.SHORT, (short) 0);
-                            updateCost.write(Types.SHORT, tracker.levelCost);
-                            updateCost.send(Protocol1_8To1_7_6_10.class);
-                            break;
-                        }
-                        case "MC|BEdit":
-                        case "MC|BSign": {
-                            final boolean signBook = channel.equals("MC|BSign");
-                            final Item book = wrapper.read(RewindTypes.COMPRESSED_NBT_ITEM);
-                            wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
+            switch (channel) {
+                case "MC|TrSel": {
+                    wrapper.passthrough(Types.INT);
+                    wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
+                    break;
+                }
+                case "MC|AdvCdm": {
+                    final byte commandBlockType = wrapper.passthrough(Types.BYTE);
+                    if (commandBlockType == 0) { // Block
+                        wrapper.passthrough(Types.INT); // X
+                        wrapper.passthrough(Types.INT); // Y
+                        wrapper.passthrough(Types.INT); // Z
+                    } else if (commandBlockType == 1) { // Minecart
+                        wrapper.passthrough(Types.INT); // Entity id
+                    }
+                    wrapper.passthrough(Types.STRING); // Command
+                    wrapper.write(Types.BOOLEAN, true); // Track output, added in 1.8, default to true
+                    wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
+                    break;
+                }
+                case "MC|Beacon": {
+                    wrapper.passthrough(Types.INT); // Primary effect
+                    wrapper.passthrough(Types.INT); // Secondary effect
+                    wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
+                    break;
+                }
+                case "MC|ItemName": {
+                    final byte[] data = wrapper.read(Types.REMAINING_BYTES);
+                    wrapper.write(Types.STRING, new String(data, StandardCharsets.UTF_8));
 
-                            if (book == null) {
-                                wrapper.write(Types.ITEM1_8, null);
-                                break;
-                            }
+                    final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
+                    final PacketWrapper updateCost = PacketWrapper.create(ClientboundPackets1_7_2_5.CONTAINER_SET_DATA, wrapper.user());
+                    updateCost.write(Types.UNSIGNED_BYTE, tracker.anvilId);
+                    updateCost.write(Types.SHORT, (short) 0);
+                    updateCost.write(Types.SHORT, tracker.levelCost);
+                    updateCost.send(Protocol1_8To1_7_6_10.class);
+                    break;
+                }
+                case "MC|BEdit":
+                case "MC|BSign": {
+                    final boolean signBook = channel.equals("MC|BSign");
+                    final Item book = wrapper.read(RewindTypes.COMPRESSED_NBT_ITEM);
+                    wrapper.read(Types.REMAINING_BYTES); // Discard remaining bytes
 
-                            final CompoundTag tag = book.tag();
-                            if (signBook && tag != null && tag.contains("pages")) {
-                                final ListTag<StringTag> pages = tag.getListTag("pages", StringTag.class);
-                                if (pages != null) {
-                                    for (int i = 0; i < pages.size(); i++) {
-                                        final StringTag page = pages.get(i);
-                                        String value = page.getValue();
-                                        value = new JsonPrimitive(value).toString();
-                                        page.setValue(value);
-                                    }
-                                }
+                    if (book == null) {
+                        wrapper.write(Types.ITEM1_8, null);
+                        break;
+                    }
+
+                    final CompoundTag tag = book.tag();
+                    if (signBook && tag != null && tag.contains("pages")) {
+                        final ListTag<StringTag> pages = tag.getListTag("pages", StringTag.class);
+                        if (pages != null) {
+                            for (int i = 0; i < pages.size(); i++) {
+                                final StringTag page = pages.get(i);
+                                String value = page.getValue();
+                                value = new JsonPrimitive(value).toString();
+                                page.setValue(value);
                             }
-                            protocol.getItemRewriter().handleItemToServer(wrapper.user(), book);
-                            wrapper.write(Types.ITEM1_8, book);
-                            break;
-                        }
-                        case "MC|Brand": {
-                            wrapper.write(Types.STRING, new String(wrapper.read(Types.REMAINING_BYTES), StandardCharsets.UTF_8));
-                            break;
                         }
                     }
-                });
+                    protocol.getItemRewriter().handleItemToServer(wrapper.user(), book);
+                    wrapper.write(Types.ITEM1_8, book);
+                    break;
+                }
+                case "MC|Brand": {
+                    wrapper.write(Types.STRING, new String(wrapper.read(Types.REMAINING_BYTES), StandardCharsets.UTF_8));
+                    break;
+                }
             }
         });
     }

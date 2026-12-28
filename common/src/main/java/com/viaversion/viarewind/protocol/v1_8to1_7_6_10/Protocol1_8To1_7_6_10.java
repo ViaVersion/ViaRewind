@@ -45,7 +45,6 @@ import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
@@ -74,36 +73,24 @@ public class Protocol1_8To1_7_6_10 extends BackwardsProtocol<ClientboundPackets1
         new ScoreboardPacketRewriter1_8(this).register();
         new WorldPacketRewriter1_8(this).register();
 
-        this.registerClientbound(State.LOGIN, ClientboundLoginPackets.HELLO, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.STRING); // server hash
-                map(Types.BYTE_ARRAY_PRIMITIVE, Types.SHORT_BYTE_ARRAY); // public key
-                map(Types.BYTE_ARRAY_PRIMITIVE, Types.SHORT_BYTE_ARRAY); // verification token
-            }
+        this.registerClientbound(State.LOGIN, ClientboundLoginPackets.KEY, wrapper -> {
+            wrapper.passthrough(Types.STRING); // server hash
+            wrapper.passthroughAndMap(Types.BYTE_ARRAY_PRIMITIVE, Types.SHORT_BYTE_ARRAY); // public key
+            wrapper.passthroughAndMap(Types.BYTE_ARRAY_PRIMITIVE, Types.SHORT_BYTE_ARRAY); // verification token
         });
-        this.registerClientbound(State.LOGIN, ClientboundLoginPackets.LOGIN_COMPRESSION, this::handleCompression);
+        this.registerClientbound(State.LOGIN, ClientboundLoginPackets.SETUP_COMPRESSION, this::handleCompression);
         this.registerClientbound(ClientboundPackets1_8.SET_COMPRESSION, null, this::handleCompression);
-        this.registerClientbound(ClientboundPackets1_8.KEEP_ALIVE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.VAR_INT, Types.INT); // id
-            }
+        this.registerClientbound(ClientboundPackets1_8.KEEP_ALIVE, wrapper -> {
+            wrapper.passthroughAndMap(Types.VAR_INT, Types.INT); // id
         });
 
-        this.registerServerbound(State.LOGIN, ServerboundLoginPackets.ENCRYPTION_KEY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.SHORT_BYTE_ARRAY, Types.BYTE_ARRAY_PRIMITIVE); // shared secret
-                map(Types.SHORT_BYTE_ARRAY, Types.BYTE_ARRAY_PRIMITIVE); // verification token
-            }
+        this.registerServerbound(State.LOGIN, ServerboundLoginPackets.ENCRYPTION_KEY, wrapper -> {
+            wrapper.passthroughAndMap(Types.SHORT_BYTE_ARRAY, Types.BYTE_ARRAY_PRIMITIVE); // shared secret
+            wrapper.passthroughAndMap(Types.SHORT_BYTE_ARRAY, Types.BYTE_ARRAY_PRIMITIVE); // verification token
         });
 
-        this.registerServerbound(ServerboundPackets1_7_2_5.KEEP_ALIVE, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(Types.INT, Types.VAR_INT); // id
-            }
+        this.registerServerbound(ServerboundPackets1_7_2_5.KEEP_ALIVE, wrapper -> {
+            wrapper.passthroughAndMap(Types.INT, Types.VAR_INT); // id
         });
     }
 
