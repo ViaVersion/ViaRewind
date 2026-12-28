@@ -175,12 +175,31 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 wrapper.set(Types.INT, 3, blockId | blockData << 16);
             }
 
+            final int realignedY = realignEntityY(type, y);
             wrapper.set(Types.INT, 0, x);
-            wrapper.set(Types.INT, 1, y);
+            wrapper.set(Types.INT, 1, type == EntityTypes1_8.ObjectType.BOAT.getType() ? y : realignedY);
             wrapper.set(Types.INT, 2, z);
             wrapper.set(Types.BYTE, 2, yaw);
+
+            if (type == EntityTypes1_8.ObjectType.BOAT.getType()) {
+                // The client offsets the spawn position of boats itself, but not the base for relative moves
+                final PacketWrapper teleport = wrapper.create(ClientboundPackets1_7_2_5.TELEPORT_ENTITY);
+                teleport.write(Types.INT, entityId);
+                teleport.write(Types.INT, x);
+                teleport.write(Types.INT, realignedY);
+                teleport.write(Types.INT, z);
+                teleport.write(Types.BYTE, yaw);
+                teleport.write(Types.BYTE, pitch);
+                teleport.sendAfter(wrapper, Protocol1_8To1_7_6_10.class);
+            }
         });
-        registerTracker(ClientboundPackets1_8.ADD_EXPERIENCE_ORB, EntityType.EXPERIENCE_ORB);
+        protocol.registerClientbound(ClientboundPackets1_8.ADD_EXPERIENCE_ORB, wrapper -> {
+            final int entityId = wrapper.passthrough(Types.VAR_INT);
+            wrapper.passthrough(Types.INT); // X
+            wrapper.write(Types.INT, realignEntityY(EntityTypes1_8.EntityType.EXPERIENCE_ORB, wrapper.read(Types.INT))); // Y
+
+            tracker(wrapper.user()).addEntity(entityId, EntityType.EXPERIENCE_ORB);
+        });
         registerTracker(ClientboundPackets1_8.ADD_GLOBAL_ENTITY, EntityType.LIGHTNING_BOLT);
         protocol.registerClientbound(ClientboundPackets1_8.ADD_PAINTING, wrapper -> {
             final int entityId = wrapper.passthrough(Types.VAR_INT);
@@ -392,8 +411,8 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
             wrapper.read(Types.BOOLEAN); // On ground
 
             final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
-            if (tracker.entityType(entityId) == EntityTypes1_8.EntityType.ABSTRACT_MINECART) { // TODO | Realign all entities?
-                y += 12;
+            if (tracker.entityType(entityId) instanceof EntityTypes1_8.EntityType type) {
+                y = realignEntityY(type, y);
                 wrapper.set(Types.INT, 2, y);
             }
 
@@ -543,6 +562,27 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 event.cancel();
                 break;
         }
+    }
+
+    private int realignEntityY(final EntityTypes1_8.EntityType type, final int y) {
+        final float yPos = y / 32F;
+        float yOffset = 0F;
+        if (type.isOrHasParent(EntityTypes1_8.ObjectType.FALLING_BLOCK.getType())) {
+            yOffset = 0.98F / 2F;
+        } else if (type.isOrHasParent(EntityTypes1_8.ObjectType.TNT_PRIMED.getType())) {
+            yOffset = 0.98F / 2F;
+        } else if (type.isOrHasParent(EntityTypes1_8.ObjectType.ENDER_CRYSTAL.getType())) {
+            yOffset = 1F;
+        } else if (type.isOrHasParent(EntityTypes1_8.EntityType.ABSTRACT_MINECART)) {
+            yOffset = 0.7F / 2F;
+        } else if (type.isOrHasParent(EntityTypes1_8.ObjectType.BOAT.getType())) {
+            yOffset = 0.6F / 2F;
+        } else if (type.isOrHasParent(EntityTypes1_8.ObjectType.ITEM.getType())) {
+            yOffset = 0.25F / 2F;
+        } else if (type.isOrHasParent(EntityTypes1_8.EntityType.EXPERIENCE_ORB)) {
+            yOffset = 0.5F / 2F;
+        }
+        return (int) Math.ceil((yPos + yOffset) * 32F);
     }
 
     @Override
