@@ -140,7 +140,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
     public int getVehicle(final int passengerId) {
         for (Map.Entry<Integer, Integer> vehicle : vehicles.int2IntEntrySet()) {
             if (vehicle.getValue() == passengerId) {
-                return vehicle.getValue();
+                return vehicle.getKey();
             }
         }
         return -1;
@@ -170,7 +170,9 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         }
 
         if (vehicleId == -1) {
-            vehicles.remove(getVehicle(passengerId));
+            final int previousVehicleId = getVehicle(passengerId);
+            vehicles.remove(previousVehicleId);
+            checkNametagVisibility(previousVehicleId);
         } else if (passengerId == -1) {
             vehicles.remove(vehicleId);
         } else {
