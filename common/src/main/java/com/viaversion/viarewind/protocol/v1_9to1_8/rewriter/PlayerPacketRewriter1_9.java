@@ -487,7 +487,9 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
                                 return;
                             }
 
-                            pageTag.setValue(ChatUtil.jsonToLegacy(value));
+                            if (channel.equals("MC|BSign")) { // Pages of unsigned books are plain text
+                                pageTag.setValue(ChatUtil.jsonToLegacy(value));
+                            }
                         }
                     } else if (channel.equals("MC|AdvCdm")) {
                         final byte type = wrapper.read(Types.BYTE);
