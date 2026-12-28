@@ -186,13 +186,14 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
             if (mode == 0) {
                 scoreboard.addTeam(team);
             } else if (mode == 1) {
-                // Team removed, nametag visibility might have changed
-                for (final String member : scoreboard.getTeamMembers(team)) {
-                    tracker.checkNametagVisbility(member);
-                }
+                final List<String> members = scoreboard.getTeamMembers(team);
                 final String username = wrapper.user().getProtocolInfo().getUsername();
                 final boolean ownTeam = scoreboard.isPlayerInTeam(username, team);
                 scoreboard.removeTeam(team);
+                // Team removed, nametag visibility might have changed
+                for (final String member : members) {
+                    tracker.checkNametagVisbility(member);
+                }
                 if (ownTeam) {
                     sendSidebar(wrapper.user(), scoreboard.getActiveSidebar(username));
                 }
