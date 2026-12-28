@@ -41,6 +41,7 @@ import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_8;
 import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_9_1;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_9;
+import com.viaversion.viaversion.util.IdAndData;
 import java.util.ArrayList;
 
 public class WorldPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
@@ -197,8 +198,10 @@ public class WorldPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             }
             wrapper.set(Types.INT, 0, id);
             if (id == 2001) {
-                int replacedBlock = protocol.getItemRewriter().handleBlockId(data);
-                wrapper.set(Types.INT, 1, replacedBlock);
+                final IdAndData replacedBlock = protocol.getItemRewriter().handleBlock(data & 0xFFF, data >> 12 & 0xF);
+                if (replacedBlock != null) {
+                    wrapper.set(Types.INT, 1, replacedBlock.getId() | replacedBlock.getData() << 12);
+                }
             } else if (id == 2002) {
                 final int mappedSplash = PotionIdMappings1_8.getIdForSplash(wrapper.get(Types.INT, 1));
                 if (mappedSplash != -1) {
