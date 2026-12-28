@@ -333,6 +333,12 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
                 item.setIdentifier(373);
                 data = data & ~8192 | 16384;
             }
+            if (lingeringPotion) {
+                if (tag == null) {
+                    item.setTag(tag = new CompoundTag());
+                }
+                tag.put(nbtTagName() + "|lingering", new ByteTag(true));
+            }
 
             item.setData((short) data);
         }
@@ -416,6 +422,12 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
         }
         if (tag.remove(nbtTagName() + "|noData") != null) {
             item.setData((short) 0);
+        }
+        if (tag.remove(nbtTagName() + "|lingering") != null) {
+            item.setIdentifier(441);
+            if (tag.isEmpty()) {
+                item.setTag(null);
+            }
         }
         final Tag noDisplayTag = tag.remove(nbtTagName() + "|noDisplay");
         if (noDisplayTag != null) {
