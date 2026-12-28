@@ -200,22 +200,21 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
                 }
             }
 
-            if (iconCount > 0) {
-                final byte[] iconData = new byte[iconCount * 3 + 1];
-                iconData[0] = 1;
-                for (int i = 0; i < iconCount; i++) {
-                    iconData[i * 3 + 1] = (byte) (icons[i * 4] << 4 | icons[i * 4 + 3] & 0xF);
-                    iconData[i * 3 + 2] = icons[i * 4 + 1];
-                    iconData[i * 3 + 3] = icons[i * 4 + 2];
-                }
-
-                final PacketWrapper mapData = PacketWrapper.create(ClientboundPackets1_8.MAP_ITEM_DATA, wrapper.user());
-                mapData.write(Types.VAR_INT, id); // map id
-                mapData.write(Types.SHORT, (short) iconData.length); // data length
-                mapData.write(new FixedByteArrayType(iconData.length), iconData); // data
-
-                mapData.send(Protocol1_8To1_7_6_10.class);
+            // Also sent without icons, the client only clears old ones when receiving this
+            final byte[] iconData = new byte[iconCount * 3 + 1];
+            iconData[0] = 1;
+            for (int i = 0; i < iconCount; i++) {
+                iconData[i * 3 + 1] = (byte) (icons[i * 4] << 4 | icons[i * 4 + 3] & 0xF);
+                iconData[i * 3 + 2] = icons[i * 4 + 1];
+                iconData[i * 3 + 3] = icons[i * 4 + 2];
             }
+
+            final PacketWrapper iconPacket = PacketWrapper.create(ClientboundPackets1_8.MAP_ITEM_DATA, wrapper.user());
+            iconPacket.write(Types.VAR_INT, id); // map id
+            iconPacket.write(Types.SHORT, (short) iconData.length); // data length
+            iconPacket.write(new FixedByteArrayType(iconData.length), iconData); // data
+
+            iconPacket.send(Protocol1_8To1_7_6_10.class);
 
             // Update scale
             final PacketWrapper mapData = PacketWrapper.create(ClientboundPackets1_8.MAP_ITEM_DATA, wrapper.user());
