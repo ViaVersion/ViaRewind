@@ -116,7 +116,7 @@ public enum EntityDataIndex1_7_6_10 {
 
     VILLAGER_TYPE(VILLAGER, 16, EntityDataTypes1_7_6_10.INT, EntityDataTypes1_8.INT),
 
-    ENDERMAN_CARRIED_BLOCK(ENDERMAN, 16, null, EntityDataTypes1_8.SHORT),
+    ENDERMAN_CARRIED_BLOCK(ENDERMAN, 16, EntityDataTypes1_7_6_10.BYTE, EntityDataTypes1_8.SHORT),
     ENDERMAN_CARRIED_BLOCK_DATA(ENDERMAN, 17, null, EntityDataTypes1_8.BYTE),
     ENDERMAN_IS_SCREAMING(ENDERMAN, 18, EntityDataTypes1_7_6_10.BYTE, EntityDataTypes1_8.BYTE),
 

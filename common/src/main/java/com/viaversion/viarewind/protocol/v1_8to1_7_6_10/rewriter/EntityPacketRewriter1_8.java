@@ -548,6 +548,12 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                         entityData.setValue(value);
                     }
                 }
+                if (metaIndex == EntityDataIndex1_7_6_10.ENDERMAN_CARRIED_BLOCK) {
+                    // 1.8 combines the block id and data in one value, its own data value is unused
+                    final int block = protocol.getItemRewriter().handleBlockId(IdAndData.toRawData((Short) value & 0xFFF, (Short) value >> 12 & 0xF));
+                    entityData.setValue((byte) IdAndData.getId(block));
+                    event.createExtraData(new EntityData(EntityDataIndex1_7_6_10.ENDERMAN_CARRIED_BLOCK_DATA.getIndex(), EntityDataTypes1_7_6_10.BYTE, (byte) IdAndData.getData(block)));
+                }
                 if (metaIndex == EntityDataIndex1_7_6_10.PLAYER_SKIN_FLAGS) {
                     byte flags = (byte) value;
                     boolean cape = (flags & 0x01) != 0;
