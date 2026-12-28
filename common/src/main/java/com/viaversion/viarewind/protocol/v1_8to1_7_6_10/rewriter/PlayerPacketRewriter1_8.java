@@ -290,13 +290,13 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                     packet.write(Types.SHORT, (short) ping);
                     packet.scheduleSend(Protocol1_8To1_7_6_10.class);
                 } else if (action == 3) { // Update display name
+                    JsonElement displayNameComponent = wrapper.read(Types.OPTIONAL_COMPONENT);
                     GameProfileStorage.GameProfile gameProfile = gameProfileStorage.get(uuid);
 
                     if (gameProfile == null) {
                         continue;
                     }
 
-                    JsonElement displayNameComponent = wrapper.read(Types.OPTIONAL_COMPONENT);
                     String displayName = displayNameComponent != null ? ChatUtil.jsonToLegacy(displayNameComponent) : null;
 
                     // Don't update if display name is the same
