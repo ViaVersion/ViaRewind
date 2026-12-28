@@ -128,7 +128,7 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
                 }
             }
 
-            if (type.is(EntityTypes1_9.EntityType.POTION) && data > 0) {
+            if (type.is(EntityTypes1_9.EntityType.POTION)) {
                 // 1.8 clients read the potion type from the object data, but newer versions only
                 // send it in the entity data - the next packet. Held until then, see handleEntityData
                 wrapper.cancel();
