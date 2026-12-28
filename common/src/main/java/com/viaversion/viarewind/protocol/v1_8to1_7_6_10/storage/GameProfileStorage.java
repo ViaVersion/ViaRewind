@@ -56,8 +56,13 @@ public class GameProfileStorage extends StoredObject {
     }
 
     public List<GameProfile> get(String name, boolean ignoreCase) {
-        if (ignoreCase) name = name.toLowerCase();
-        return nameToProfile.get(name);
+        if (!ignoreCase) return nameToProfile.get(name);
+
+        final List<GameProfile> profiles = new ArrayList<>();
+        for (GameProfile profile : properties.values()) {
+            if (name.equalsIgnoreCase(profile.name)) profiles.add(profile);
+        }
+        return profiles;
     }
 
     public List<GameProfile> getAllWithPrefix(String prefix, boolean ignoreCase) {

@@ -471,9 +471,9 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                 if (profile != null && profile.uuid != null) {
                     wrapper.cancel();
 
-                    final PacketWrapper teleport = PacketWrapper.create(ClientboundPackets1_7_2_5.TELEPORT_ENTITY, wrapper.user());
+                    final PacketWrapper teleport = PacketWrapper.create(ServerboundPackets1_8.TELEPORT_TO_ENTITY, wrapper.user());
                     teleport.write(Types.UUID, profile.uuid);
-                    teleport.send(Protocol1_8To1_7_6_10.class);
+                    teleport.sendToServer(Protocol1_8To1_7_6_10.class);
                 }
             }
         });
