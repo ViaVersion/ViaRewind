@@ -79,7 +79,7 @@ public class VirtualHologramEntity {
     }
 
     public void setRotation(final float yaw, final float pitch) {
-        if (this.yaw == yaw || this.headYaw == yaw || this.pitch == pitch) return;
+        if (this.yaw == yaw && this.headYaw == yaw && this.pitch == pitch) return;
         this.yaw = yaw;
         this.headYaw = yaw;
         this.pitch = pitch;
@@ -144,16 +144,25 @@ public class VirtualHologramEntity {
         }
         if (currentState == State.ZOMBIE) {
             teleportEntity(entityId, locX, locY, locZ, yaw, pitch);
-
-            final PacketWrapper entityHeadLook = PacketWrapper.create(ClientboundPackets1_7_2_5.ROTATE_HEAD, user);
-
-            entityHeadLook.write(Types.INT, entityId);
-            entityHeadLook.write(Types.BYTE, (byte) ((headYaw / 360f) * 256));
-
-            entityHeadLook.send(Protocol1_8To1_7_6_10.class);
+            sendHeadYaw();
         } else if (currentState == State.HOLOGRAM || currentState == State.ZOMBIE_NO_GRAVITY) {
             // Don't ask me where this offset is coming from
             teleportEntity(entityIds[1], locX, (locY + getOffset()), locZ, 0, 0); // Squid
+            if (currentState == State.ZOMBIE_NO_GRAVITY) {
+                sendHeadYaw();
+            }
+        }
+    }
+
+    private void sendHeadYaw() {
+        // The body follows the head, for riding entities the one of the vehicle is used
+        for (final int id : entityIds) {
+            final PacketWrapper entityHeadLook = PacketWrapper.create(ClientboundPackets1_7_2_5.ROTATE_HEAD, user);
+
+            entityHeadLook.write(Types.INT, id);
+            entityHeadLook.write(Types.BYTE, (byte) ((headYaw / 360f) * 256));
+
+            entityHeadLook.send(Protocol1_8To1_7_6_10.class);
         }
     }
 
@@ -325,6 +334,10 @@ public class VirtualHologramEntity {
             attach.write(Types.BOOLEAN, false);
 
             attach.send(Protocol1_8To1_7_6_10.class);
+
+            if (currentState == State.ZOMBIE_NO_GRAVITY) {
+                sendHeadYaw();
+            }
         }
     }
 
