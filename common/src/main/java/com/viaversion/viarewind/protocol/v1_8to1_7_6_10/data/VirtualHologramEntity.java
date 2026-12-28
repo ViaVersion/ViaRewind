@@ -265,11 +265,10 @@ public class VirtualHologramEntity {
                 entityRewriter.handleEntityData(event, entityData);
             } catch (Exception e) {
                 entityDataList.remove(entityData);
-                break;
+                continue;
             }
             if (event.cancelled()) {
                 entityDataList.remove(entityData);
-                break;
             }
         }
         wrapper.write(RewindTypes.ENTITY_DATA_LIST1_7, entityDataList);
