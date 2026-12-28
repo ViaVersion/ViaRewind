@@ -50,7 +50,7 @@ public class WitherBossBar implements BossBar {
         this.connection = connection;
         this.uuid = uuid;
         this.title = title;
-        this.health = health;
+        this.health = health <= 0 ? 0.0001f : health; // The client removes dead withers
     }
 
     @Override
