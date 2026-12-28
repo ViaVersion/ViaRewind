@@ -141,9 +141,6 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                         tracker.addPlayer(tracker.clientEntityId(), wrapper.user().getProtocolInfo().getUuid());
                     }
 
-                    wrapper.send(Protocol1_8To1_7_6_10.class);
-                    wrapper.cancel();
-
                     if (tracker.getEntityData().isEmpty()) {
                         return;
                     }
@@ -157,7 +154,7 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                     final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_ENTITY_DATA, wrapper.user());
                     setEntityData.write(Types.INT, tracker.clientEntityId());
                     setEntityData.write(RewindTypes.ENTITY_DATA_LIST1_7, entityDataList);
-                    setEntityData.send(Protocol1_8To1_7_6_10.class);
+                    setEntityData.sendAfter(wrapper, Protocol1_8To1_7_6_10.class);
                 });
             }
         });
