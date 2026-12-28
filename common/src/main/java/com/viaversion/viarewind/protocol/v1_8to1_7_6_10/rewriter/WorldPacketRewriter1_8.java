@@ -97,8 +97,15 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.LEVEL_EVENT, wrapper -> {
-            wrapper.passthrough(Types.INT); // Effect id
+            final int id = wrapper.passthrough(Types.INT); // Effect id
             wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.BYTE_POSITION); // Position
+            if (id == 2001) { // Block break
+                final int data = wrapper.passthrough(Types.INT);
+                final IdAndData replacedBlock = protocol.getItemRewriter().handleBlock(data & 0xFFF, data >> 12 & 0xF);
+                if (replacedBlock != null) {
+                    wrapper.set(Types.INT, 1, replacedBlock.getId() | replacedBlock.getData() << 12);
+                }
+            }
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.LEVEL_PARTICLES, wrapper -> {
