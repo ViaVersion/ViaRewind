@@ -25,6 +25,7 @@ public class EffectIdMappings1_8 {
 
     static {
         effects.put(1003, 1002);
+        effects.put(1004, 1002);
         effects.put(1005, 1003);
         effects.put(1006, 1003);
         effects.put(1007, 1003);
