@@ -195,6 +195,7 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                     tracker.checkNametagVisbility(member);
                 }
                 if (ownTeam) {
+                    tracker.checkNametagVisibilities();
                     sendSidebar(wrapper.user(), scoreboard.getActiveSidebar(username));
                 }
             }
@@ -243,6 +244,7 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                         // Player left team, nametag visibility may change
                         tracker.checkNametagVisbility(entry);
                         if (entry.equals(username)) {
+                            tracker.checkNametagVisibilities();
                             final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
                             sidebarPacket.write(Types.BYTE, (byte) 1);
                             sidebarPacket.write(Types.STRING, scoreboard.getColorIndependentSidebar() == null ? "" : scoreboard.getColorIndependentSidebar());
@@ -252,6 +254,9 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                         scoreboard.addPlayerToTeam(entry, team);
                         // Player joined team, nametag visibility may change
                         tracker.checkNametagVisbility(entry);
+                        if (entry.equals(username)) {
+                            tracker.checkNametagVisibilities();
+                        }
                         if (entry.equals(username) && scoreboard.getColorDependentSidebar().containsKey(color)) {
                             final PacketWrapper displayObjective = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
                             displayObjective.write(Types.BYTE, (byte) 1);

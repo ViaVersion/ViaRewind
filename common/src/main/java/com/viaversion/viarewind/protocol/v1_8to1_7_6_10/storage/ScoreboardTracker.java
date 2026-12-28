@@ -109,12 +109,18 @@ public class ScoreboardTracker extends StoredObject {
     }
 
     public boolean isNametagHidden(String username) {
-        for (Map.Entry<String, List<String>> entry : teams.entrySet()) {
-            if (entry.getValue().contains(username)) {
-                return "never".equalsIgnoreCase(teamNameTagVisibilities.getOrDefault(entry.getKey(), "always"));
-            }
+        final Optional<String> team = getTeam(username);
+        if (team.isEmpty()) {
+            return false;
         }
-        return false;
+        final String ownUsername = getUser().getProtocolInfo().getUsername();
+        final Optional<String> ownTeam = getTeam(ownUsername);
+        return switch (getTeamNameTagVisibility(team.get())) {
+            case "never" -> true;
+            case "hideForOtherTeams" -> ownTeam.isPresent() && !ownTeam.equals(team);
+            case "hideForOwnTeam" -> ownTeam.equals(team) && !username.equals(ownUsername);
+            default -> false;
+        };
     }
 
     public List<String> getTeamMembers(String team) {

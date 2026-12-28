@@ -225,6 +225,14 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         }
     }
 
+    public void checkNametagVisibilities() {
+        for (final int entityId : entityIdToUUID.keySet()) {
+            if (hasEntity(entityId)) {
+                checkNametagVisibility(entityId);
+            }
+        }
+    }
+
     public void checkNametagVisbility(final String username) {
         final GameProfileStorage profileStorage = user().get(GameProfileStorage.class);
         final List<GameProfileStorage.GameProfile> profiles = profileStorage.get(username, false);
