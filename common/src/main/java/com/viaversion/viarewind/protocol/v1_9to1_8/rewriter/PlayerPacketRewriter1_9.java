@@ -186,7 +186,7 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             pos.setPos(x, y, z);
             pos.setYaw(yaw);
             pos.setPitch(pitch);
-            pos.queueTeleport(teleportId, x, y, z, pos.getYaw(), pos.getPitch(), (flags & 0x18) != 0);
+            pos.queueTeleport(teleportId, x, y, z, yaw, pitch, (flags & 0x18) != 0);
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.RESPAWN, wrapper -> {
