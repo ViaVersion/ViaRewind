@@ -100,20 +100,16 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         mapItemFrames.remove(entityId);
 
         vehicles.remove(entityId);
-        final int vehicleId = getVehicle(entityId);
-        if (vehicleId != -1) {
-            vehicles.remove(vehicleId);
-            checkNametagVisibility(vehicleId);
-        }
+        removeFromVehicle(entityId);
         return super.removeEntity(entityId);
     }
 
     @Override
     public void clearEntities() {
+        vehicles.clear();
         super.clearEntities();
         holograms.clear();
         extraHologramIds.clear();
-        vehicles.clear();
         playerNametagHiderEntities.clear();
         mapItemFrames.clear();
     }
@@ -181,18 +177,25 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             setSpectating(this.clientEntityId());
         }
 
-        if (vehicleId == -1) {
-            final int previousVehicleId = getVehicle(passengerId);
-            vehicles.remove(previousVehicleId);
-            checkNametagVisibility(previousVehicleId);
-        } else if (passengerId == -1) {
+        if (getVehicle(passengerId) != vehicleId) {
+            removeFromVehicle(passengerId);
+        }
+        if (passengerId == -1) {
             vehicles.remove(vehicleId);
-        } else {
+        } else if (vehicleId != -1) {
             vehicles.put(vehicleId, passengerId);
         }
 
         // Re-evaluate nametag visibility when a player entity's passenger changes
         if (vehicleId != -1 && entityIdToUUID.containsKey(vehicleId)) {
+            checkNametagVisibility(vehicleId);
+        }
+    }
+
+    private void removeFromVehicle(final int passengerId) {
+        final int vehicleId = getVehicle(passengerId);
+        if (vehicleId != -1) {
+            vehicles.remove(vehicleId);
             checkNametagVisibility(vehicleId);
         }
     }
@@ -237,6 +240,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             spawnNametagHiderEntity(entityId);
         } else if ((!shouldHide || hasServerPassenger) && hasSkull) {
             despawnNametagHiderEntity(entityId);
+            resendPassenger(entityId);
         }
     }
 
@@ -307,6 +311,23 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         attach.write(Types.INT, playerEntityId);
         attach.write(Types.BOOLEAN, false);
         attach.scheduleSend(Protocol1_8To1_7_6_10.class);
+    }
+
+    private void resendPassenger(final int vehicleId) {
+        // Removing the hider also clears the actual passenger on the client.
+        // Get the passenger once the removal is sent, as it might have changed by then
+        user().getChannel().eventLoop().execute(() -> {
+            final int passengerId = getPassenger(vehicleId);
+            if (passengerId == -1) {
+                return;
+            }
+
+            final PacketWrapper attach = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_ENTITY_LINK, user());
+            attach.write(Types.INT, passengerId);
+            attach.write(Types.INT, vehicleId);
+            attach.write(Types.BOOLEAN, false);
+            attach.send(Protocol1_8To1_7_6_10.class);
+        });
     }
 
     private void despawnNametagHiderEntity(final int playerEntityId) {
