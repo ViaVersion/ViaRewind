@@ -57,8 +57,8 @@ public class EffectIdMappings1_8 {
         effects.put(1033, -1);
         effects.put(1034, -1);
         effects.put(1035, -1);
-        effects.put(1036, 1003);
-        effects.put(1037, 1006);
+        effects.put(1036, 1006);
+        effects.put(1037, 1003);
 
         effects.put(3000, -1);
         effects.put(3001, -1);
