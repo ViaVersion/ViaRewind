@@ -440,6 +440,14 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
         final Tag unbreakableTag = tag.remove(nbtTagName() + "|Unbreakable");
         if (unbreakableTag != null) {
             tag.put("Unbreakable", unbreakableTag);
+
+            final ListTag<StringTag> loreTag = displayTag == null ? null : displayTag.getListTag("Lore", StringTag.class);
+            if (loreTag != null) {
+                loreTag.getValue().removeIf(line -> line.getValue().equals("§9Unbreakable"));
+                if (loreTag.isEmpty()) {
+                    displayTag.remove("Lore");
+                }
+            }
         }
         final Tag attributeModifiersTag = tag.remove(nbtTagName() + "|AttributeModifiers");
         if (attributeModifiersTag != null) {
