@@ -356,7 +356,6 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
                 tag.put("display", display = new CompoundTag());
             }
             display.put("color", new IntTag(0x737373)); // Gray
-            tag.put(nbtTagName() + "|noDisplay", new ByteTag(true));
         }
 
         // Makes the fake banner for a shield brown if it has no banner patterns
@@ -428,6 +427,15 @@ public class BlockItemPacketRewriter1_9 extends VRBlockItemRewriter<ClientboundP
         final CompoundTag displayTag = tag.getCompoundTag("display");
         if (tag.remove(nbtTagName() + "|noName") != null && displayTag != null) {
             displayTag.remove("Name");
+        }
+        if (item.identifier() == 443 && displayTag != null) { // Elytra
+            displayTag.remove("color");
+            if (displayTag.isEmpty()) {
+                tag.remove("display");
+            }
+            if (tag.isEmpty()) {
+                item.setTag(null);
+            }
         }
         final Tag unbreakableTag = tag.remove(nbtTagName() + "|Unbreakable");
         if (unbreakableTag != null) {
