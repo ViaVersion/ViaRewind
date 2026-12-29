@@ -553,6 +553,9 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                         final EntityTracker1_8 tracker = tracker(event.user());
                         tracker.setItemFrameRotation(event.entityId(), (Byte) value);
                         entityData.setValue(tracker.getItemFrameRotation(event.entityId()));
+                    } else if (metaIndex == EntityDataIndex1_7_6_10.WOLF_COLLAR_COLOR) {
+                        // 1.7 uses the wool color instead of the dye color
+                        entityData.setValue((byte) (15 - ((Byte) value & 15)));
                     } else {
                         entityData.setValue(value);
                     }

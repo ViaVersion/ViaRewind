@@ -199,6 +199,15 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
             getTrackerHandler(Types.UNSIGNED_BYTE, 0).handle(wrapper);
 
             getMobSpawnRewriter(Types.ENTITY_DATA_LIST1_8).handle(wrapper);
+
+            // Newer servers don't send default values, but the default collar color of 1.8 clients is orange instead of red
+            if (tracker(wrapper.user()).entityType(wrapper.get(Types.VAR_INT, 0)) == EntityTypes1_9.EntityType.WOLF) {
+                final int collarIndex = EntityDataIndex1_9.WOLF_COLLAR.getIndex();
+                final List<EntityData> entityData = wrapper.get(Types.ENTITY_DATA_LIST1_8, 0);
+                if (entityData.stream().noneMatch(data -> data.id() == collarIndex)) {
+                    entityData.add(new EntityData(collarIndex, EntityDataTypes1_8.BYTE, (byte) 1));
+                }
+            }
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.ADD_PAINTING, wrapper -> {
