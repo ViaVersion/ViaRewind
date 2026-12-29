@@ -42,3 +42,7 @@ emulate-levitation-effect: true
 #
 # If enabled, 1.8 players will handle the player combat packet added in 1.9 by showing the custom death message above the hotbar.
 handle-player-combat-packet: true
+#
+# The amount of tab list slots 1.7.x clients should see, up to 255. Every 20 slots add a column, which makes all of them narrower.
+# If set to 0, the max players of the server are used, limited to 60.
+tab-list-slots: 0
