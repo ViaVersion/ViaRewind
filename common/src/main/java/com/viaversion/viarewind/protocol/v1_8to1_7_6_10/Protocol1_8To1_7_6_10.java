@@ -33,6 +33,7 @@ import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.CompressionStatu
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.EntityTracker1_8;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.GameProfileStorage;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.InventoryTracker;
+import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.LargeTagStorage;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.PlayerSessionStorage;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.ScoreboardTracker;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.WorldBorderEmulator;
@@ -115,6 +116,7 @@ public class Protocol1_8To1_7_6_10 extends BackwardsProtocol<ClientboundPackets1
         storables.setClientWorld(new ClientWorld());
 
         connection.put(new InventoryTracker(connection));
+        connection.put(new LargeTagStorage());
         connection.put(new PlayerSessionStorage(connection));
         connection.put(new GameProfileStorage(connection));
         connection.put(new ScoreboardTracker(connection));

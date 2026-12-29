@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.api.type.chunk.BulkChunkType1_7_6;
 import com.viaversion.viarewind.api.type.chunk.ChunkType1_7_6;
+import com.viaversion.viarewind.api.type.item.NBTType;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.Protocol1_8To1_7_6_10;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.data.Particles1_8;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.WorldBorderEmulator;
@@ -256,6 +257,9 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
                 } else if ("ArmorStand".equals(entityId)) {
                     tag.putString("EntityId", "Zombie");
                 }
+            }
+            if (tag != null && NBTType.compressIfTooLarge(tag) != null) {
+                wrapper.cancel(); // The client crashes without a tag
             }
         });
 

@@ -20,14 +20,17 @@ package com.viaversion.viarewind.protocol.v1_8to1_7_6_10.rewriter;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viabackwards.api.rewriters.LegacyEnchantmentRewriter;
 import com.viaversion.viarewind.api.rewriter.VRBlockItemRewriter;
 import com.viaversion.viarewind.api.type.RewindTypes;
+import com.viaversion.viarewind.api.type.item.NBTType;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ServerboundPackets1_7_2_5;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.Protocol1_8To1_7_6_10;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.EntityTracker1_8;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.GameProfileStorage;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.InventoryTracker;
+import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.LargeTagStorage;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.storage.PlayerSessionStorage;
 import com.viaversion.viarewind.utils.ChatUtil;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -38,6 +41,12 @@ import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_
 import java.util.UUID;
 
 public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundPackets1_8, ServerboundPackets1_7_2_5, Protocol1_8To1_7_6_10> {
+
+    private static final String[] CLIENT_DISPLAY_TAGS = {"Name", "Lore", "color"};
+    private static final String[] CLIENT_TAGS = {
+        "pages", "title", "author", "ench", "StoredEnchantments", "AttributeModifiers", "Unbreakable", "RepairCost",
+        "CustomPotionEffects", "SkullOwner", "Fireworks", "Explosion"
+    };
 
     private LegacyEnchantmentRewriter enchantmentRewriter;
 
@@ -89,7 +98,7 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
             }
 
             final Item item = wrapper.passthroughAndMap(Types.ITEM1_8, RewindTypes.COMPRESSED_NBT_ITEM);
-            handleItemToClient(wrapper.user(), item);
+            handleItemToClient(wrapper.user(), item, true);
 
             if (windowId != 0 || slot < 5 || slot > 8) {
                 return;
@@ -116,7 +125,7 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
                 System.arraycopy(old, 2, items, 1, old.length - 2);
             }
             for (int i = 0; i < items.length; i++) {
-                items[i] = handleItemToClient(wrapper.user(), items[i]);
+                items[i] = handleItemToClient(wrapper.user(), items[i], true);
             }
             wrapper.write(RewindTypes.COMPRESSED_NBT_ITEM_ARRAY, items); // Items
 
@@ -214,6 +223,10 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
         protocol.registerServerbound(ServerboundPackets1_7_2_5.SET_CREATIVE_MODE_SLOT, wrapper -> {
             wrapper.passthrough(Types.SHORT); // Slot
             final Item item = wrapper.passthroughAndMap(RewindTypes.COMPRESSED_NBT_ITEM, Types.ITEM1_8);
+            if (!restoreLargeTag(wrapper.user(), item)) {
+                wrapper.cancel(); // The server uses the item of the client, don't let it lose the data
+                return;
+            }
             handleItemToServer(wrapper.user(), item);
         });
     }
@@ -226,6 +239,10 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
 
     @Override
     public Item handleItemToClient(UserConnection connection, Item item) {
+        return handleItemToClient(connection, item, false);
+    }
+
+    private Item handleItemToClient(final UserConnection connection, final Item item, final boolean inventory) {
         if (item == null) return null;
         super.handleItemToClient(connection, item);
 
@@ -234,10 +251,8 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
 
         enchantmentRewriter.handleToClient(item);
 
-        if (item.identifier() == 387) {
-            final ListTag<StringTag> pages = tag.getListTag("pages", StringTag.class);
-            if (pages == null) return item;
-
+        final ListTag<StringTag> pages = item.identifier() == 387 ? tag.getListTag("pages", StringTag.class) : null;
+        if (pages != null) {
             final ListTag<StringTag> oldPages = new ListTag<>(StringTag.class);
             tag.put(nbtTagName() + "|pages", oldPages);
 
@@ -247,7 +262,70 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
                 page.setValue(ChatUtil.jsonToLegacy(value));
             }
         }
+
+        trimLargeTag(connection, item, inventory);
         return item;
+    }
+
+    /**
+     * Only keeps the data used by the client if the tag is too large for it. The full tag of items in inventories
+     * is stored, see {@link #restoreLargeTag}.
+     */
+    private void trimLargeTag(final UserConnection connection, final Item item, final boolean inventory) {
+        final CompoundTag tag = item.tag();
+        final byte[] compressedTag = NBTType.compressIfTooLarge(tag);
+        if (compressedTag == null) {
+            return;
+        }
+
+        CompoundTag trimmedTag = copyTags(tag, CLIENT_TAGS);
+        final CompoundTag display = tag.getCompoundTag("display");
+        if (display != null) {
+            trimmedTag.put("display", copyTags(display, CLIENT_DISPLAY_TAGS));
+        }
+        if (NBTType.compressIfTooLarge(trimmedTag) != null) {
+            trimmedTag = new CompoundTag();
+        }
+        if (inventory) {
+            trimmedTag.putString(nbtTagName("large"), connection.get(LargeTagStorage.class).add(item, compressedTag));
+        }
+        item.setTag(trimmedTag);
+    }
+
+    /**
+     * @return false if the item was trimmed and its full tag can't be restored, or if the player isn't in creative mode
+     */
+    private boolean restoreLargeTag(final UserConnection connection, final Item item) {
+        if (item == null || !isTrimmed(item)) {
+            return true;
+        }
+
+        final EntityTracker1_8 tracker = connection.getEntityTracker(protocol);
+        if (!tracker.isCreative()) { // The server ignores the item
+            return false;
+        }
+
+        final CompoundTag tag = connection.get(LargeTagStorage.class).get(item, item.tag().getString(nbtTagName("large")));
+        if (tag == null) {
+            return false;
+        }
+        item.setTag(tag);
+        return true;
+    }
+
+    public boolean isTrimmed(final Item item) {
+        return item.tag() != null && item.tag().getString(nbtTagName("large")) != null;
+    }
+
+    private static CompoundTag copyTags(final CompoundTag tag, final String... names) {
+        final CompoundTag copy = new CompoundTag();
+        for (final String name : names) {
+            final Tag value = tag.get(name);
+            if (value != null) {
+                copy.put(name, value);
+            }
+        }
+        return copy;
     }
 
     @Override

@@ -398,6 +398,10 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         return clientEntityGameMode == 3;
     }
 
+    public boolean isCreative() {
+        return (clientEntityGameMode & 7) == 1; // Without the hardcore flag
+    }
+
     public void setClientEntityGameMode(int clientEntityGameMode) {
         this.clientEntityGameMode = clientEntityGameMode;
     }
