@@ -98,6 +98,13 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             user().get(PlayerSessionStorage.class).getPlayerEquipment().remove(playerId);
         }
         mapItemFrames.remove(entityId);
+
+        vehicles.remove(entityId);
+        final int vehicleId = getVehicle(entityId);
+        if (vehicleId != -1) {
+            vehicles.remove(vehicleId);
+            checkNametagVisibility(vehicleId);
+        }
         return super.removeEntity(entityId);
     }
 
