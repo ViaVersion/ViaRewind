@@ -405,6 +405,10 @@ public final class ChatItemRewriter {
         NAME_TO_ID.put("record_wait", 2267);
     }
 
+    public static int getItemId(final String name, final int def) {
+        return NAME_TO_ID.getOrDefault(Key.stripMinecraftNamespace(name), def);
+    }
+
     public static void toClient(final VRBlockItemRewriter<?, ?, ?> itemRewriter, final UserConnection connection, JsonElement element, final SerializerVersion clientVersion) {
         if (element instanceof final JsonObject obj) {
             if (obj.get("hoverEvent") instanceof final JsonObject hoverEvent) {
@@ -442,7 +446,7 @@ public final class ChatItemRewriter {
         final int identifier;
         final String stringId = compound.getString("id");
         if (stringId != null) {
-            identifier = NAME_TO_ID.getOrDefault(Key.stripMinecraftNamespace(stringId), compound.getShort("id"));
+            identifier = getItemId(stringId, compound.getShort("id"));
         } else {
             identifier = compound.getShort("id");
         }

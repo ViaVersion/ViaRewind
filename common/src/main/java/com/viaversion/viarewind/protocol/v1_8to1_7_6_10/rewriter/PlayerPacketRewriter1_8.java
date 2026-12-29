@@ -94,6 +94,14 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             }
         });
 
+        protocol.registerClientbound(ClientboundPackets1_8.AWARD_STATS, wrapper -> {
+            final int size = wrapper.passthrough(Types.VAR_INT);
+            for (int i = 0; i < size; i++) {
+                wrapper.write(Types.STRING, mapStatistic(wrapper.read(Types.STRING))); // Name
+                wrapper.passthrough(Types.VAR_INT); // Value
+            }
+        });
+
         protocol.registerClientbound(ClientboundPackets1_8.SET_DEFAULT_SPAWN_POSITION, wrapper -> {
             wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.INT_POSITION); // Spawn position
         });
@@ -802,6 +810,19 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                 }
             }
         });
+    }
+
+    /**
+     * Replaces item names with ids, e.g. stat.mineBlock.minecraft.stone with stat.mineBlock.1
+     */
+    private static String mapStatistic(final String name) {
+        final int index = name.indexOf(".minecraft.");
+        if (index == -1) {
+            return name;
+        }
+
+        final int id = ChatItemRewriter.getItemId(name.substring(index + ".minecraft.".length()), -1);
+        return id != -1 ? name.substring(0, index + 1) + id : name;
     }
 
 }
