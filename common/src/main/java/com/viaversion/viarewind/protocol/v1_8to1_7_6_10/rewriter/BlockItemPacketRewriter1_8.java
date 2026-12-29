@@ -293,11 +293,16 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
     }
 
     /**
-     * @return false if the item was trimmed and its full tag can't be restored
+     * @return false if the item was trimmed and its full tag can't be restored, or if the player isn't in creative mode
      */
     private boolean restoreLargeTag(final UserConnection connection, final Item item) {
         if (item == null || !isTrimmed(item)) {
             return true;
+        }
+
+        final EntityTracker1_8 tracker = connection.getEntityTracker(protocol);
+        if (!tracker.isCreative()) { // The server ignores the item
+            return false;
         }
 
         final CompoundTag tag = connection.get(LargeTagStorage.class).get(item, item.tag().getString(nbtTagName("large")));
