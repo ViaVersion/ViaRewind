@@ -53,6 +53,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ServerboundPackets1_8;
 import com.viaversion.viaversion.util.ComponentUtil;
+import com.viaversion.viaversion.util.SerializerVersion;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.nio.charset.StandardCharsets;
@@ -79,7 +80,7 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                 return;
             }
 
-            ChatItemRewriter.toClient(protocol, wrapper.user(), json);
+            ChatItemRewriter.toClient(protocol.getItemRewriter(), wrapper.user(), json, SerializerVersion.V1_7);
             List<JsonObject> splitComponents = ChatNewlineRewriter.splitChatComponentByNewline(json);
 
             if (splitComponents.size() > 1) {

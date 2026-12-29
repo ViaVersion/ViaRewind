@@ -18,7 +18,7 @@
 package com.viaversion.viarewind.protocol.v1_8to1_7_6_10.data;
 
 import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.Protocol1_8To1_7_6_10;
+import com.viaversion.viarewind.api.rewriter.VRBlockItemRewriter;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.DataItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
@@ -362,6 +362,35 @@ public final class ChatItemRewriter {
         NAME_TO_ID.put("jungle_door", 429);
         NAME_TO_ID.put("acacia_door", 430);
         NAME_TO_ID.put("dark_oak_door", 431);
+        NAME_TO_ID.put("end_rod", 198);
+        NAME_TO_ID.put("chorus_plant", 199);
+        NAME_TO_ID.put("chorus_flower", 200);
+        NAME_TO_ID.put("purpur_block", 201);
+        NAME_TO_ID.put("purpur_pillar", 202);
+        NAME_TO_ID.put("purpur_stairs", 203);
+        NAME_TO_ID.put("purpur_slab", 205);
+        NAME_TO_ID.put("end_bricks", 206);
+        NAME_TO_ID.put("grass_path", 208);
+        NAME_TO_ID.put("repeating_command_block", 210);
+        NAME_TO_ID.put("chain_command_block", 211);
+        NAME_TO_ID.put("end_crystal", 426);
+        NAME_TO_ID.put("chorus_fruit", 432);
+        NAME_TO_ID.put("chorus_fruit_popped", 433);
+        NAME_TO_ID.put("beetroot", 434);
+        NAME_TO_ID.put("beetroot_seeds", 435);
+        NAME_TO_ID.put("beetroot_soup", 436);
+        NAME_TO_ID.put("dragon_breath", 437);
+        NAME_TO_ID.put("splash_potion", 438);
+        NAME_TO_ID.put("spectral_arrow", 439);
+        NAME_TO_ID.put("tipped_arrow", 440);
+        NAME_TO_ID.put("lingering_potion", 441);
+        NAME_TO_ID.put("shield", 442);
+        NAME_TO_ID.put("elytra", 443);
+        NAME_TO_ID.put("spruce_boat", 444);
+        NAME_TO_ID.put("birch_boat", 445);
+        NAME_TO_ID.put("jungle_boat", 446);
+        NAME_TO_ID.put("acacia_boat", 447);
+        NAME_TO_ID.put("dark_oak_boat", 448);
         NAME_TO_ID.put("record_13", 2256);
         NAME_TO_ID.put("record_cat", 2257);
         NAME_TO_ID.put("record_blocks", 2258);
@@ -376,25 +405,25 @@ public final class ChatItemRewriter {
         NAME_TO_ID.put("record_wait", 2267);
     }
 
-    public static void toClient(final Protocol1_8To1_7_6_10 protocol, final UserConnection connection, JsonElement element) {
+    public static void toClient(final VRBlockItemRewriter<?, ?, ?> itemRewriter, final UserConnection connection, JsonElement element, final SerializerVersion clientVersion) {
         if (element instanceof final JsonObject obj) {
             if (obj.get("hoverEvent") instanceof final JsonObject hoverEvent) {
-                handleHoverEvent(protocol, connection, hoverEvent);
+                handleHoverEvent(itemRewriter, connection, hoverEvent, clientVersion);
             }
             if (obj.has("extra")) {
-                toClient(protocol, connection, obj.get("extra"));
+                toClient(itemRewriter, connection, obj.get("extra"), clientVersion);
             }
             if (obj.has("translate") && obj.has("with")) {
-                toClient(protocol, connection, obj.get("with"));
+                toClient(itemRewriter, connection, obj.get("with"), clientVersion);
             }
         } else if (element instanceof final JsonArray array) {
             for (JsonElement value : array) {
-                toClient(protocol, connection, value);
+                toClient(itemRewriter, connection, value, clientVersion);
             }
         }
     }
 
-    private static void handleHoverEvent(final Protocol1_8To1_7_6_10 protocol, final UserConnection connection, final JsonObject hoverEvent) {
+    private static void handleHoverEvent(final VRBlockItemRewriter<?, ?, ?> itemRewriter, final UserConnection connection, final JsonObject hoverEvent, final SerializerVersion clientVersion) {
         if (!hoverEvent.has("action") || !hoverEvent.has("value")) {
             return;
         }
@@ -404,7 +433,12 @@ public final class ChatItemRewriter {
             return;
         }
 
-        final CompoundTag compound = ComponentUtil.deserializeLegacyShowItem(hoverEvent.get("value"), SerializerVersion.V1_8);
+        final CompoundTag compound;
+        try {
+            compound = ComponentUtil.deserializeLegacyShowItem(hoverEvent.get("value"), SerializerVersion.V1_8);
+        } catch (final Exception e) {
+            return; // Clients show malformed items as invalid instead of disconnecting
+        }
         final int identifier;
         final String stringId = compound.getString("id");
         if (stringId != null) {
@@ -415,14 +449,14 @@ public final class ChatItemRewriter {
         final CompoundTag itemTag = compound.getCompoundTag("tag");
 
         final Item dataItem = new DataItem(identifier, (byte) 1, compound.getShort("Damage"), itemTag);
-        protocol.getItemRewriter().handleItemToClient(connection, dataItem);
+        itemRewriter.handleItemToClient(connection, dataItem);
 
         compound.putInt("id", dataItem.identifier());
         compound.putShort("Damage", dataItem.data());
         if (dataItem.tag() != itemTag) {
             compound.put("tag", dataItem.tag());
         }
-        hoverEvent.addProperty("value", SerializerVersion.V1_7.toSNBT(compound));
+        hoverEvent.addProperty("value", clientVersion.toSNBT(compound));
     }
 
 }

@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viarewind.ViaRewind;
+import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.data.ChatItemRewriter;
 import com.viaversion.viarewind.protocol.v1_9to1_8.Protocol1_9To1_8;
 import com.viaversion.viarewind.protocol.v1_9to1_8.data.CommandBlockState;
 import com.viaversion.viarewind.protocol.v1_9to1_8.provider.InventoryProvider;
@@ -69,6 +70,11 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
 
     @Override
     protected void registerPackets() {
+        protocol.registerClientbound(ClientboundPackets1_9.CHAT, wrapper -> {
+            final JsonElement message = wrapper.passthrough(Types.COMPONENT);
+            ChatItemRewriter.toClient(protocol.getItemRewriter(), wrapper.user(), message, SerializerVersion.V1_8);
+        });
+
         protocol.registerClientbound(ClientboundPackets1_9.BOSS_EVENT, null, wrapper -> {
             wrapper.cancel();
             final BossBarStorage bossbar = wrapper.user().get(BossBarStorage.class);
