@@ -58,6 +58,7 @@ import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.En
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.VILLAGER;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.WITCH;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.WITHER;
+import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.WITHER_SKULL;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.WOLF;
 import static com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_8.EntityType.ZOMBIE;
 
@@ -148,6 +149,8 @@ public enum EntityDataIndex1_7_6_10 {
     WITHER_WATCHED_TARGET_2(WITHER, 18, EntityDataTypes1_7_6_10.INT, EntityDataTypes1_8.INT),
     WITHER_WATCHED_TARGET_3(WITHER, 19, EntityDataTypes1_7_6_10.INT, EntityDataTypes1_8.INT),
     WITHER_INVULNERABLE_TIME(WITHER, 20, EntityDataTypes1_7_6_10.INT, EntityDataTypes1_8.INT),
+
+    WITHER_SKULL_INVULNERABLE(WITHER_SKULL, 10, EntityDataTypes1_7_6_10.BYTE, EntityDataTypes1_8.BYTE),
 
     GUARDIAN_FLAGS(GUARDIAN, 16, null, EntityDataTypes1_8.BYTE),
     GUARDIAN_TARGET(GUARDIAN, 17, null, EntityDataTypes1_8.INT),
