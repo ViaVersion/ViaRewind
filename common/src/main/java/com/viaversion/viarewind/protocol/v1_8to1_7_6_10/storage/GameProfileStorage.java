@@ -32,13 +32,16 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.ChatColorUtil;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class GameProfileStorage extends StoredObject {
     private final Map<UUID, GameProfile> properties = new HashMap<>();
     private final ListMultimap<String, GameProfile> nameToProfile = ArrayListMultimap.create();
+    private final Set<String> legacyDisplayNames = new HashSet<>();
 
     public GameProfileStorage(UserConnection user) {
         super(user);
@@ -48,7 +51,29 @@ public class GameProfileStorage extends StoredObject {
         GameProfile gameProfile = new GameProfile(uuid, name, displayName, ping, gamemode);
         properties.put(uuid, gameProfile);
         nameToProfile.put(name, gameProfile);
+        assignLegacyDisplayName(gameProfile);
         return gameProfile;
+    }
+
+    public void updateDisplayName(final GameProfile gameProfile, final String displayName) {
+        legacyDisplayNames.remove(gameProfile.legacyDisplayName);
+        gameProfile.displayName = displayName;
+        assignLegacyDisplayName(gameProfile);
+    }
+
+    private void assignLegacyDisplayName(final GameProfile gameProfile) {
+        final String name = gameProfile.shortenDisplayName();
+        String uniqueName = name;
+        // 1.7 identifies tab list entries by their name, invisible color codes keep equal ones apart
+        for (int i = 0; !legacyDisplayNames.add(uniqueName); i++) {
+            final String suffix = Integer.toHexString(i).replaceAll(".", "§$0");
+            String prefix = name.substring(0, Math.min(name.length(), 16 - suffix.length()));
+            if (prefix.endsWith("§")) {
+                prefix = prefix.substring(0, prefix.length() - 1);
+            }
+            uniqueName = prefix + suffix;
+        }
+        gameProfile.legacyDisplayName = uniqueName;
     }
 
     public GameProfile get(UUID uuid) {
@@ -85,6 +110,7 @@ public class GameProfileStorage extends StoredObject {
         GameProfile removedProfile = properties.remove(uuid);
         if (removedProfile != null) {
             nameToProfile.get(removedProfile.name).remove(removedProfile);
+            legacyDisplayNames.remove(removedProfile.legacyDisplayName);
         }
         return removedProfile;
     }
@@ -94,6 +120,7 @@ public class GameProfileStorage extends StoredObject {
         public final UUID uuid;
         public final String name;
         public String displayName;
+        private String legacyDisplayName;
         public List<Property> properties = new ArrayList<>();
         public int ping;
         public int gamemode = 0;
@@ -130,15 +157,15 @@ public class GameProfileStorage extends StoredObject {
         }
 
         public String getLegacyDisplayName() {
+            return legacyDisplayName;
+        }
+
+        private String shortenDisplayName() {
             String displayName = this.displayName == null ? name : this.displayName;
             if (displayName.length() > 16) displayName = ChatUtil.removeUnusedColor(displayName, 'f');
             if (displayName.length() > 16) displayName = ChatColorUtil.stripColor(displayName);
             if (displayName.length() > 16) displayName = displayName.substring(0, 16);
             return displayName;
-        }
-
-        public void setDisplayName(String displayName) {
-            this.displayName = displayName;
         }
     }
 

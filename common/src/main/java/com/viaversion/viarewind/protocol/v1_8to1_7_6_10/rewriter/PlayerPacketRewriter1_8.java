@@ -232,7 +232,15 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                     final JsonElement displayNameComponent = wrapper.read(Types.OPTIONAL_COMPONENT);
                     final String displayName = displayNameComponent != null ? ChatUtil.jsonToLegacy(displayNameComponent) : null;
 
+                    final GameProfileStorage.GameProfile previousProfile = gameProfileStorage.remove(uuid);
                     final GameProfileStorage.GameProfile gameProfile = gameProfileStorage.put(uuid, name, displayName, ping, gamemode);
+                    if (previousProfile != null && !previousProfile.getLegacyDisplayName().equals(gameProfile.getLegacyDisplayName())) {
+                        final PacketWrapper removeInfo = PacketWrapper.create(ClientboundPackets1_7_2_5.PLAYER_INFO, wrapper.user());
+                        removeInfo.write(Types.STRING, previousProfile.getLegacyDisplayName());
+                        removeInfo.write(Types.BOOLEAN, false);
+                        removeInfo.write(Types.SHORT, (short) 0);
+                        removeInfo.scheduleSend(Protocol1_8To1_7_6_10.class);
+                    }
                     for (GameProfile.Property property : properties) {
                         gameProfile.properties.add(new GameProfileStorage.Property(property.name(), property.value(), property.signature()));
                     }
@@ -312,7 +320,7 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                     playerInfo.write(Types.SHORT, (short) 0);
                     playerInfo.scheduleSend(Protocol1_8To1_7_6_10.class);
 
-                    gameProfile.setDisplayName(displayName);
+                    gameProfileStorage.updateDisplayName(gameProfile, displayName);
 
                     playerInfo = PacketWrapper.create(ClientboundPackets1_7_2_5.PLAYER_INFO, wrapper.user());
                     playerInfo.write(Types.STRING, gameProfile.getLegacyDisplayName());
