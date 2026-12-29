@@ -114,6 +114,14 @@ public interface ViaRewindConfig extends Config {
      */
     boolean handlePlayerCombatPacket();
 
+    /**
+     * The amount of tab list slots 1.7.x clients should see, up to 255.
+     * If 0, the max players of the server are used, limited to 60.
+     *
+     * @return the amount of tab list slots, or 0
+     */
+    int getTabListSlots();
+
     enum CooldownIndicator {
         TITLE, ACTION_BAR, BOSS_BAR, DISABLED
     }
