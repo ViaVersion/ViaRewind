@@ -26,8 +26,11 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.AbstractProtocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -68,6 +71,29 @@ public class Protocol1_7_6_10To1_7_2_5 extends AbstractProtocol<ClientboundPacke
             wrapper.passthrough(Types.UNSIGNED_BYTE); // Window id
             for (final Item item : wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM_ARRAY)) {
                 handleItemToClient(item);
+            }
+        });
+
+        this.registerClientbound(ClientboundPackets1_7_2_5.SET_EQUIPPED_ITEM, wrapper -> {
+            wrapper.passthrough(Types.INT); // Entity id
+            wrapper.passthrough(Types.SHORT); // Slot
+            handleItemToClient(wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM));
+        });
+
+        this.registerClientbound(ClientboundPackets1_7_2_5.BLOCK_ENTITY_DATA, wrapper -> {
+            wrapper.passthrough(RewindTypes.SHORT_POSITION); // Position
+            wrapper.passthrough(Types.UNSIGNED_BYTE); // Action
+            final CompoundTag tag = wrapper.passthrough(RewindTypes.COMPRESSED_NBT);
+            final CompoundTag ownerTag = tag == null ? null : tag.getCompoundTag("Owner");
+            if (ownerTag != null) { // Only the name before 1.7.6, the client keeps the previous one if it's missing
+                tag.putString("ExtraType", ownerTag.getString("Name", ""));
+            }
+        });
+
+        this.registerClientbound(ClientboundPackets1_7_2_5.CUSTOM_PAYLOAD, wrapper -> {
+            final String channel = wrapper.passthrough(Types.STRING);
+            if (channel.equals("MC|TrList")) {
+                PacketHandlers.softFailing(wrapper, this::handleTradeList);
             }
         });
 
@@ -129,6 +155,42 @@ public class Protocol1_7_6_10To1_7_2_5 extends AbstractProtocol<ClientboundPacke
             tag.put(SKULL_OWNER_TAG, ownerTag);
             tag.put("SkullOwner", new StringTag(nameTag.getValue()));
         }
+    }
+
+    private void handleTradeList(final PacketWrapper wrapper) {
+        wrapper.read(Types.SHORT); // Length
+        final ByteBuf data = Unpooled.buffer();
+        Types.INT.write(data, wrapper.read(Types.INT)); // Window id
+
+        final short size = wrapper.read(Types.UNSIGNED_BYTE);
+        Types.UNSIGNED_BYTE.write(data, size);
+        for (int i = 0; i < size; i++) {
+            handleTradeItem(wrapper, data); // First input
+            handleTradeItem(wrapper, data); // Output
+
+            final boolean hasSecondInput = wrapper.read(Types.BOOLEAN);
+            Types.BOOLEAN.write(data, hasSecondInput);
+            if (hasSecondInput) {
+                handleTradeItem(wrapper, data);
+            }
+            Types.BOOLEAN.write(data, wrapper.read(Types.BOOLEAN)); // Trade disabled
+        }
+        data.writeBytes(wrapper.read(Types.REMAINING_BYTES));
+
+        if (data.readableBytes() > 65535) { // Read as unsigned short
+            wrapper.cancel();
+            return;
+        }
+        final byte[] bytes = new byte[data.readableBytes()];
+        data.readBytes(bytes);
+        wrapper.write(Types.SHORT, (short) bytes.length);
+        wrapper.write(Types.REMAINING_BYTES, bytes);
+    }
+
+    private void handleTradeItem(final PacketWrapper wrapper, final ByteBuf data) {
+        final Item item = wrapper.read(RewindTypes.COMPRESSED_NBT_ITEM);
+        handleItemToClient(item);
+        RewindTypes.COMPRESSED_NBT_ITEM.write(data, item);
     }
 
     private void handleItemToServer(final Item item) {
