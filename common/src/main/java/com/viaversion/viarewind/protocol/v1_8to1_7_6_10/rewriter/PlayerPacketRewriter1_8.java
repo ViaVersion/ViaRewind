@@ -169,6 +169,16 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
             if (!Objects.equals(tracker.spectatingClientEntityId, tracker.clientEntityIdOrNull())) {
                 wrapper.cancel();
+
+                // 1.8 clients also answer teleports while spectating, 1.9+ servers ignore all movement until then
+                final PacketWrapper confirm = PacketWrapper.create(ServerboundPackets1_8.MOVE_PLAYER_POS_ROT, wrapper.user());
+                confirm.write(Types.DOUBLE, wrapper.get(Types.DOUBLE, 0));
+                confirm.write(Types.DOUBLE, y);
+                confirm.write(Types.DOUBLE, wrapper.get(Types.DOUBLE, 2));
+                confirm.write(Types.FLOAT, wrapper.get(Types.FLOAT, 0));
+                confirm.write(Types.FLOAT, wrapper.get(Types.FLOAT, 1));
+                confirm.write(Types.BOOLEAN, false); // On ground
+                confirm.scheduleSendToServer(Protocol1_8To1_7_6_10.class);
             }
         });
 

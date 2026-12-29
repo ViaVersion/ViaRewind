@@ -226,10 +226,18 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         if (this.spectatingClientEntityId != spectating && this.spectatingClientEntityId != this.clientEntityId()) {
             attachEntity(-1);
         }
+        final int previousSpectating = this.spectatingClientEntityId;
         this.spectatingClientEntityId = spectating;
+        // Has to be done before attaching, as removing the hider also clears the passenger on the client
+        checkNametagVisibility(previousSpectating);
+        checkNametagVisibility(spectating);
         if (spectating != this.clientEntityId()) {
             attachEntity(this.spectatingClientEntityId);
         }
+    }
+
+    private boolean isSpectating(final int entityId) {
+        return hasClientEntityId() && entityId != clientEntityId() && entityId == spectatingClientEntityId;
     }
 
     public void checkNametagVisibility(final int entityId) {
@@ -237,12 +245,13 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             return;
         }
         final boolean shouldHide = isPlayerNametagHidden(entityId);
-        final boolean hasServerPassenger = getPassenger(entityId) != -1;
+        // The client rides the entity it spectates, the hider would replace it
+        final boolean hasPassenger = getPassenger(entityId) != -1 || isSpectating(entityId);
         final boolean hasSkull = playerNametagHiderEntities.containsKey(entityId);
 
-        if (shouldHide && !hasServerPassenger && !hasSkull) {
+        if (shouldHide && !hasPassenger && !hasSkull) {
             spawnNametagHiderEntity(entityId);
-        } else if ((!shouldHide || hasServerPassenger) && hasSkull) {
+        } else if ((!shouldHide || hasPassenger) && hasSkull) {
             despawnNametagHiderEntity(entityId);
             resendPassenger(entityId);
         }
