@@ -272,7 +272,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         for (GameProfileStorage.GameProfile profile : profiles) {
             final int entityId = getPlayerEntityId(profile.uuid);
             if (entityId == -1) {
-                return;
+                continue;
             }
 
             checkNametagVisibility(entityId);
