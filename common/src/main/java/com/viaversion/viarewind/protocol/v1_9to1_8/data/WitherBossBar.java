@@ -49,7 +49,7 @@ public class WitherBossBar implements BossBar {
     public WitherBossBar(UserConnection connection, UUID uuid, String title, float health) {
         this.connection = connection;
         this.uuid = uuid;
-        this.title = title;
+        this.title = replaceEmptyTitle(title);
         this.health = health <= 0 ? 0.0001f : health; // The client removes dead withers
     }
 
@@ -60,7 +60,7 @@ public class WitherBossBar implements BossBar {
 
     @Override
     public BossBar setTitle(String title) {
-        this.title = title;
+        this.title = replaceEmptyTitle(title);
         if (this.visible) {
             updateEntityData();
         }
@@ -182,6 +182,10 @@ public class WitherBossBar implements BossBar {
         locY = y;
         locZ = z;
         updateLocation();
+    }
+
+    private static String replaceEmptyTitle(final String title) {
+        return title.isEmpty() ? "§r" : title; // The client shows the entity name if there is no custom name
     }
 
     private void addWither() {
