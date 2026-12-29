@@ -263,7 +263,7 @@ public class BlockItemPacketRewriter1_8 extends VRBlockItemRewriter<ClientboundP
         if (item.identifier() == 387) {
             final ListTag<StringTag> oldPages = tag.getListTag(nbtTagName() + "|pages", StringTag.class);
             if (oldPages != null) {
-                tag.remove("pages");
+                tag.remove(nbtTagName() + "|pages");
                 tag.put("pages", oldPages);
             }
         }
