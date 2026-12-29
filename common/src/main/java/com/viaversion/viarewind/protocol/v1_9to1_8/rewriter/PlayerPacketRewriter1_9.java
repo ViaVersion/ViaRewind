@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viarewind.ViaRewind;
+import com.viaversion.viarewind.api.rewriter.VRComponentRewriter;
 import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.data.ChatItemRewriter;
 import com.viaversion.viarewind.protocol.v1_9to1_8.Protocol1_9To1_8;
 import com.viaversion.viarewind.protocol.v1_9to1_8.data.CommandBlockState;
@@ -64,14 +65,18 @@ import static com.viaversion.viarewind.protocol.v1_9to1_8.cooldown.TitleCooldown
 
 public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
 
+    private final VRComponentRewriter<ClientboundPackets1_9> componentRewriter;
+
     public PlayerPacketRewriter1_9(Protocol1_9To1_8 protocol) {
         super(protocol);
+        this.componentRewriter = new VRComponentRewriter<>(protocol, "1.9");
     }
 
     @Override
     protected void registerPackets() {
         protocol.registerClientbound(ClientboundPackets1_9.CHAT, wrapper -> {
             final JsonElement message = wrapper.passthrough(Types.COMPONENT);
+            componentRewriter.processText(wrapper.user(), message);
             ChatItemRewriter.toClient(protocol.getItemRewriter(), wrapper.user(), message, SerializerVersion.V1_8);
         });
 
@@ -243,6 +248,7 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             }
 
             final JsonElement message = wrapper.passthrough(Types.COMPONENT);
+            componentRewriter.processText(wrapper.user(), message);
 
             final PacketWrapper killPlayer = wrapper.create(ClientboundPackets1_8.SET_HEALTH);
             killPlayer.write(Types.FLOAT, 0F); // Health

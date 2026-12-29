@@ -25,6 +25,7 @@ import com.viaversion.viarewind.api.minecraft.math.AABB;
 import com.viaversion.viarewind.api.minecraft.math.Ray3d;
 import com.viaversion.viarewind.api.minecraft.math.RayTracing;
 import com.viaversion.viarewind.api.minecraft.math.Vector3d;
+import com.viaversion.viarewind.api.rewriter.VRComponentRewriter;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ClientboundPackets1_7_2_5;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ServerboundPackets1_7_2_5;
@@ -64,8 +65,11 @@ import java.util.UUID;
 
 public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> {
 
+    private final VRComponentRewriter<ClientboundPackets1_8> componentRewriter;
+
     public PlayerPacketRewriter1_8(Protocol1_8To1_7_6_10 protocol) {
         super(protocol);
+        this.componentRewriter = new VRComponentRewriter<>(protocol, "1.8");
     }
 
     @Override
@@ -80,6 +84,7 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                 return;
             }
 
+            componentRewriter.processText(wrapper.user(), json);
             ChatItemRewriter.toClient(protocol.getItemRewriter(), wrapper.user(), json, SerializerVersion.V1_7);
             List<JsonObject> splitComponents = ChatNewlineRewriter.splitChatComponentByNewline(json);
 

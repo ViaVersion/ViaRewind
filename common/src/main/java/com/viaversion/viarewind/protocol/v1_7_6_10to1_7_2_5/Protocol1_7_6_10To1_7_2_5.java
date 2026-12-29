@@ -19,6 +19,7 @@ package com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viarewind.api.rewriter.VRComponentRewriter;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ClientboundPackets1_7_2_5;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ServerboundPackets1_7_2_5;
@@ -43,6 +44,8 @@ public class Protocol1_7_6_10To1_7_2_5 extends AbstractProtocol<ClientboundPacke
     @Override
     protected void registerPackets() {
         this.registerClientbound(State.LOGIN, ClientboundLoginPackets.LOGIN_FINISHED, this::removeDashes);
+
+        new VRComponentRewriter<>(this, "1.7.6").registerComponentPacket(ClientboundPackets1_7_2_5.CHAT);
 
         this.registerClientbound(ClientboundPackets1_7_2_5.ADD_PLAYER, wrapper -> {
             wrapper.passthrough(Types.VAR_INT); // Entity id
