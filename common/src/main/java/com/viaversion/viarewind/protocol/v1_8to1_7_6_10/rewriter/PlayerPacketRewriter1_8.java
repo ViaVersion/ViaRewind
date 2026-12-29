@@ -50,7 +50,6 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
-import com.viaversion.viaversion.protocols.v1_12_2to1_13.data.ItemIds1_12_2;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_8;
 import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ServerboundPackets1_8;
 import com.viaversion.viaversion.util.ComponentUtil;
@@ -822,7 +821,7 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             return name;
         }
 
-        final int id = ItemIds1_12_2.getId(name.substring(index + ".minecraft.".length()), -1);
+        final int id = ChatItemRewriter.getItemId(name.substring(index + ".minecraft.".length()), -1);
         return id != -1 ? name.substring(0, index + 1) + id : name;
     }
 
