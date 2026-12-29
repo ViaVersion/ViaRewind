@@ -205,7 +205,7 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
             pos.setPos(x, y, z);
             pos.setYaw(yaw);
             pos.setPitch(pitch);
-            pos.queueTeleport(teleportId, x, y, z, yaw, pitch, (flags & 0x18) != 0);
+            pos.queueTeleport(teleportId, x, y, z, pos.getYaw(), pos.getPitch(), (flags & 0x18) != 0);
         });
 
         protocol.registerClientbound(ClientboundPackets1_9.RESPAWN, wrapper -> {
@@ -345,7 +345,8 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
                 boolean closeEnoughY = Math.abs(teleport.y() - y) <= 1e-7;
                 // A view-relative teleport keeps its rotation deltas on the wire, so the client applies them
                 // to its own live look and echoes that - match on position only and adopt the echoed rotation
-                final boolean rotationMatches = teleport.viewRelative() || (teleport.yaw() == yaw && teleport.pitch() == pitch);
+                // 1.8 clients wrap the rotation before echoing it, 1.7 clients echo it as received
+                final boolean rotationMatches = teleport.viewRelative() || (teleport.yaw() == yaw % 360f && teleport.pitch() == pitch % 360f);
 
                 if (teleport.x() == x && closeEnoughY && teleport.z() == z && rotationMatches) {
                     final PacketWrapper confirmTeleport = PacketWrapper.create(ServerboundPackets1_9.ACCEPT_TELEPORTATION, wrapper.user());
