@@ -538,6 +538,11 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 if (metaIndex.getNewType() == EntityDataTypes1_8.INT) {
                     entityData.setValue(value);
                 }
+                if (metaIndex == EntityDataIndex1_7_6_10.ABSTRACT_MINECART_BLOCK_INSIDE) {
+                    // 1.7 stores the block data in the upper 16 bits
+                    final int block = protocol.getItemRewriter().handleBlockId(IdAndData.toRawData((Integer) value & 0xFFF, (Integer) value >> 12 & 0xF));
+                    entityData.setValue(IdAndData.getId(block) | IdAndData.getData(block) << 16);
+                }
                 break;
             case BYTE:
                 if (metaIndex.getNewType() == EntityDataTypes1_8.INT) {
