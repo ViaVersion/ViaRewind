@@ -116,6 +116,19 @@ public class PlayerPacketRewriter1_9 extends RewriterBase<Protocol1_9To1_8> {
 
         protocol.cancelClientbound(ClientboundPackets1_9.COOLDOWN);
 
+        protocol.registerClientbound(ClientboundPackets1_9.GAME_EVENT, wrapper -> {
+            final short reason = wrapper.passthrough(Types.UNSIGNED_BYTE);
+            final float value = wrapper.passthrough(Types.FLOAT);
+
+            // 1.8 clients always show the credits, newer ones respawn directly if they were already seen
+            if (reason == 4 && Math.round(value) == 0) {
+                wrapper.cancel();
+                final PacketWrapper respawn = PacketWrapper.create(ServerboundPackets1_9.CLIENT_COMMAND, wrapper.user());
+                respawn.write(Types.VAR_INT, 0); // Perform respawn
+                respawn.scheduleSendToServer(Protocol1_9To1_8.class);
+            }
+        });
+
         protocol.registerClientbound(ClientboundPackets1_9.SET_TITLES, wrapper -> {
             final int action = wrapper.passthrough(Types.VAR_INT);
             if (action == ACTION_SET_TITLE) {
