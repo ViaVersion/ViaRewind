@@ -378,41 +378,13 @@ public final class ChatItemRewriter {
 
     public static void toClient(final Protocol1_8To1_7_6_10 protocol, final UserConnection connection, JsonElement element) {
         if (element instanceof final JsonObject obj) {
-            if (obj.has("hoverEvent")) {
-                if (!(obj.get("hoverEvent") instanceof final JsonObject hoverEvent)) {
-                    return;
-                }
-
-                if (!hoverEvent.has("action") || !hoverEvent.has("value")) {
-                    return;
-                }
-
-                final String type = hoverEvent.get("action").getAsString();
-                if (!type.equals("show_item")) {
-                    return;
-                }
-
-                final CompoundTag compound = ComponentUtil.deserializeLegacyShowItem(hoverEvent.get("value"), SerializerVersion.V1_8);
-                final int identifier;
-                final String stringId = compound.getString("id");
-                if (stringId != null) {
-                    identifier = NAME_TO_ID.getOrDefault(Key.stripMinecraftNamespace(stringId), compound.getShort("id"));
-                } else {
-                    identifier = compound.getShort("id");
-                }
-                final CompoundTag itemTag = compound.getCompoundTag("tag");
-
-                final Item dataItem = new DataItem(identifier, (byte) 1, (short) 0, itemTag);
-                protocol.getItemRewriter().handleItemToClient(connection, dataItem);
-
-                compound.putInt("id", dataItem.identifier());
-                if (dataItem.tag() != itemTag) {
-                    compound.put("tag", dataItem.tag());
-                }
-                hoverEvent.addProperty("value", SerializerVersion.V1_7.toSNBT(compound));
-            } else if (obj.has("extra")) {
+            if (obj.get("hoverEvent") instanceof final JsonObject hoverEvent) {
+                handleHoverEvent(protocol, connection, hoverEvent);
+            }
+            if (obj.has("extra")) {
                 toClient(protocol, connection, obj.get("extra"));
-            } else if (obj.has("translate") && obj.has("with")) {
+            }
+            if (obj.has("translate") && obj.has("with")) {
                 toClient(protocol, connection, obj.get("with"));
             }
         } else if (element instanceof final JsonArray array) {
@@ -420,6 +392,37 @@ public final class ChatItemRewriter {
                 toClient(protocol, connection, value);
             }
         }
+    }
+
+    private static void handleHoverEvent(final Protocol1_8To1_7_6_10 protocol, final UserConnection connection, final JsonObject hoverEvent) {
+        if (!hoverEvent.has("action") || !hoverEvent.has("value")) {
+            return;
+        }
+
+        final String type = hoverEvent.get("action").getAsString();
+        if (!type.equals("show_item")) {
+            return;
+        }
+
+        final CompoundTag compound = ComponentUtil.deserializeLegacyShowItem(hoverEvent.get("value"), SerializerVersion.V1_8);
+        final int identifier;
+        final String stringId = compound.getString("id");
+        if (stringId != null) {
+            identifier = NAME_TO_ID.getOrDefault(Key.stripMinecraftNamespace(stringId), compound.getShort("id"));
+        } else {
+            identifier = compound.getShort("id");
+        }
+        final CompoundTag itemTag = compound.getCompoundTag("tag");
+
+        final Item dataItem = new DataItem(identifier, (byte) 1, compound.getShort("Damage"), itemTag);
+        protocol.getItemRewriter().handleItemToClient(connection, dataItem);
+
+        compound.putInt("id", dataItem.identifier());
+        compound.putShort("Damage", dataItem.data());
+        if (dataItem.tag() != itemTag) {
+            compound.put("tag", dataItem.tag());
+        }
+        hoverEvent.addProperty("value", SerializerVersion.V1_7.toSNBT(compound));
     }
 
 }
