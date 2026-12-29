@@ -59,7 +59,7 @@ public enum Particles1_8 {
     ICON_CRACK("iconcrack", 2),
     BLOCK_CRACK("blockcrack", 1),
     BLOCK_DUST("blockdust", 1),
-    WATER_DROP("droplet"),
+    WATER_DROP("splash"), // droplet can't be spawned by name in 1.7
     ITEM_TAKE("take"),
     MOB_APPEARANCE("mobappearance");
 
