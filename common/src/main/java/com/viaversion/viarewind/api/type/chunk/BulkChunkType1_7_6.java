@@ -17,6 +17,7 @@
  */
 package com.viaversion.viarewind.api.type.chunk;
 
+import com.viaversion.viarewind.ViaRewind;
 import com.viaversion.viarewind.api.compression.ThreadLocalCompressionProvider;
 import com.viaversion.viaversion.api.minecraft.chunks.Chunk;
 import com.viaversion.viaversion.api.type.Type;
@@ -92,7 +93,7 @@ public class BulkChunkType1_7_6 extends Type<Chunk[]> {
             // Write compressed data directly to output buffer
             final int compressedStart = buffer.writerIndex();
             try {
-                ThreadLocalCompressionProvider.deflate(uncompressed, buffer);
+                ThreadLocalCompressionProvider.deflate(uncompressed, buffer, ViaRewind.getConfig().getChunkCompressionLevel());
             } catch (DataFormatException e) {
                 throw new RuntimeException("Failed to compress bulk chunk data", e);
             }

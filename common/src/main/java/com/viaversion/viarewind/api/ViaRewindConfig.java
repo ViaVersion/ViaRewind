@@ -87,6 +87,14 @@ public interface ViaRewindConfig extends Config {
     String getWorldBorderParticle();
 
     /**
+     * The compression level of chunks sent to 1.7.x clients, from 1 (fastest) to 9 (smallest).
+     * Anything else uses the default level.
+     *
+     * @return the compression level
+     */
+    int getChunkCompressionLevel();
+
+    /**
      * If enabled, 1.8 players on 1.9+ servers can use /offhand to switch items between their main hand and offhand.
      *
      * @return true if enabled

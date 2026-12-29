@@ -17,38 +17,46 @@
  */
 package com.viaversion.viarewind.api.compression;
 
+import com.velocitypowered.natives.compression.VelocityCompressor;
+import com.velocitypowered.natives.util.BufferPreference;
+import com.velocitypowered.natives.util.Natives;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
-
+import io.netty.buffer.CompositeByteBuf;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 /**
- * A ThreadLocal-based compression provider that either uses Velocity's native compression
- * or falls back to Java's built-in compression (Deflater/Inflater).
+ * A ThreadLocal-based compression provider that uses the native compression of crumple (Paper) or Velocity
+ * if available, or falls back to Java's built-in compression (Deflater/Inflater).
  */
 public final class ThreadLocalCompressionProvider {
 
-    private static final boolean VELOCITY_NATIVES_AVAILABLE;
+    public static final int DEFAULT_LEVEL = -1;
+    private static final int MAX_LEVEL = 9;
 
-    static {
-        boolean velocityAvailable = false;
-        try {
-            Class.forName("com.velocitypowered.natives.compression.VelocityCompressor");
-            velocityAvailable = true;
-        } catch (final ClassNotFoundException ignored) {
-        }
-        VELOCITY_NATIVES_AVAILABLE = velocityAvailable;
-    }
+    private static final boolean CRUMPLE_NATIVES_AVAILABLE = isCrumpleAvailable();
+    private static final boolean VELOCITY_NATIVES_AVAILABLE = isVelocityAvailable();
 
-    // ThreadLocal for Java's Deflater (used when Velocity natives are not available)
-    private static final ThreadLocal<Deflater> JAVA_DEFLATER = ThreadLocal.withInitial(Deflater::new);
-
-    // ThreadLocal for Java's Inflater (used when Velocity natives are not available)
-    private static final ThreadLocal<Inflater> JAVA_INFLATER = ThreadLocal.withInitial(Inflater::new);
+    // The compressors of a thread by their level, the first one uses the default level
+    private static final ThreadLocal<Compressor[]> COMPRESSORS = ThreadLocal.withInitial(() -> new Compressor[MAX_LEVEL + 1]);
 
     private ThreadLocalCompressionProvider() {
+    }
+
+    /**
+     * Compresses data from the source buffer into the destination buffer using the default level.
+     *
+     * @param source      the source buffer containing uncompressed data
+     * @param destination the destination buffer to write compressed data to
+     * @throws DataFormatException if compression fails
+     */
+    public static void deflate(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
+        deflate(source, destination, DEFAULT_LEVEL);
     }
 
     /**
@@ -56,102 +64,247 @@ public final class ThreadLocalCompressionProvider {
      *
      * @param source      the source buffer containing uncompressed data
      * @param destination the destination buffer to write compressed data to
+     * @param level       the compression level from 1 (fastest) to 9 (smallest), anything else uses the default level
      * @throws DataFormatException if compression fails
      */
-    public static void deflate(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
-        if (VELOCITY_NATIVES_AVAILABLE) {
-            deflateVelocity(source, destination);
-        } else {
-            deflateJava(source, destination);
+    public static void deflate(final ByteBuf source, final ByteBuf destination, final int level) throws DataFormatException {
+        final Compressor compressor = getCompressor(level);
+        final ByteBuf input = compatibleSource(compressor, source);
+        final ByteBuf output = compatibleDestination(compressor, destination);
+        try {
+            output.ensureWritable(input.readableBytes() / 8); // Native compressors start over with a larger buffer if the output doesn't fit
+            compressor.deflate(input, output);
+            if (output != destination) {
+                destination.writeBytes(output);
+            }
+        } finally {
+            input.release();
+            output.release();
         }
     }
-
 
     /**
      * Decompresses data from the source buffer into the destination buffer.
      *
-     * @param source        the source buffer containing compressed data
-     * @param destination   the destination buffer to write decompressed data to
-     * @param expectedSize  the expected size of the decompressed data
+     * @param source       the source buffer containing compressed data
+     * @param destination  the destination buffer to write decompressed data to
+     * @param expectedSize the expected size of the decompressed data
      * @throws DataFormatException if decompression fails
      */
     public static void inflate(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
-        if (VELOCITY_NATIVES_AVAILABLE) {
-            inflateVelocity(source, destination, expectedSize);
-        } else {
-            inflateJava(source, destination, expectedSize);
-        }
-    }
-
-    // Java native implementation
-
-    private static void deflateJava(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
-        ByteBuf temp = source;
-        if (!source.hasArray()) {
-            temp = ByteBufAllocator.DEFAULT.heapBuffer().writeBytes(source);
-        } else {
-            source.retain();
-        }
-        ByteBuf output = ByteBufAllocator.DEFAULT.heapBuffer();
+        final Compressor compressor = getCompressor(DEFAULT_LEVEL);
+        final ByteBuf input = compatibleSource(compressor, source);
+        final ByteBuf output = compatibleDestination(compressor, destination);
         try {
-            final Deflater deflater = JAVA_DEFLATER.get();
-            deflater.setInput(temp.array(), temp.arrayOffset() + temp.readerIndex(), temp.readableBytes());
-            deflater.finish();
-
-            while (!deflater.finished()) {
-                output.ensureWritable(4096);
-                output.writerIndex(output.writerIndex() + deflater.deflate(output.array(), output.arrayOffset() + output.writerIndex(), output.writableBytes()));
+            compressor.inflate(input, output, expectedSize);
+            if (output != destination) {
+                destination.writeBytes(output);
             }
-            destination.writeBytes(output);
         } finally {
+            input.release();
             output.release();
-            temp.release();
-            JAVA_DEFLATER.get().reset();
         }
     }
 
+    private static Compressor getCompressor(final int level) {
+        final Compressor[] compressors = COMPRESSORS.get();
+        final int index = level < 1 || level > MAX_LEVEL ? 0 : level;
+        if (compressors[index] == null) {
+            compressors[index] = createCompressor(index == 0 ? DEFAULT_LEVEL : level);
+        }
+        return compressors[index];
+    }
 
-    private static void inflateJava(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
-        ByteBuf temp = source;
-        if (!source.hasArray()) {
-            temp = ByteBufAllocator.DEFAULT.heapBuffer().writeBytes(source);
+    private static Compressor createCompressor(final int level) {
+        if (CRUMPLE_NATIVES_AVAILABLE) {
+            return new CrumpleCompressor(level);
+        } else if (VELOCITY_NATIVES_AVAILABLE) {
+            return new VelocityNativesCompressor(level);
         } else {
-            source.retain();
+            return new JavaCompressor(level);
         }
-        ByteBuf output = ByteBufAllocator.DEFAULT.heapBuffer(expectedSize, expectedSize);
+    }
+
+    // Both return a buffer which has to be released, copies are only needed for buffers the compressor can't access directly
+
+    private static ByteBuf compatibleSource(final Compressor compressor, final ByteBuf source) {
+        if (isCompatible(compressor, source)) {
+            return source.retain();
+        }
+        return ByteBufAllocator.DEFAULT.directBuffer(source.readableBytes()).writeBytes(source, source.readerIndex(), source.readableBytes());
+    }
+
+    private static ByteBuf compatibleDestination(final Compressor compressor, final ByteBuf destination) {
+        // Composite buffers can get another component when they grow
+        final boolean compatible = isCompatible(compressor, destination) && !(destination instanceof CompositeByteBuf);
+        return compatible ? destination.retain() : ByteBufAllocator.DEFAULT.directBuffer();
+    }
+
+    private static boolean isCompatible(final Compressor compressor, final ByteBuf buffer) {
+        return compressor.requiresMemoryAddress() ? buffer.hasMemoryAddress() : buffer.nioBufferCount() == 1;
+    }
+
+    private static boolean isCrumpleAvailable() {
         try {
-            final Inflater inflater = JAVA_INFLATER.get();
-            inflater.setInput(temp.array(), temp.arrayOffset() + temp.readerIndex(), temp.readableBytes());
-            output.writerIndex(output.writerIndex() + inflater.inflate(output.array(), output.arrayOffset(), expectedSize));
-            destination.writeBytes(output);
-        } finally {
-            output.release();
-            temp.release();
-            JAVA_INFLATER.get().reset();
+            return CrumpleCompressor.FACTORY != null;
+        } catch (final LinkageError ignored) { // Not on the classpath, not loaded by the server or an unsupported version
+            return false;
         }
     }
 
-    // Velocity native implementation
-    private static void deflateVelocity(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
-        VelocityHolder.deflate(source, destination);
+    private static boolean isVelocityAvailable() {
+        try {
+            Class.forName("com.velocitypowered.natives.compression.VelocityCompressor");
+            return true;
+        } catch (final ClassNotFoundException ignored) {
+            return false;
+        }
     }
 
-    private static void inflateVelocity(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
-        VelocityHolder.inflate(source, destination, expectedSize);
+    private interface Compressor {
+
+        void deflate(final ByteBuf source, final ByteBuf destination) throws DataFormatException;
+
+        void inflate(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException;
+
+        boolean requiresMemoryAddress();
     }
 
-    private static final class VelocityHolder {
+    private static final class JavaCompressor implements Compressor {
 
-        private static final ThreadLocal<com.velocitypowered.natives.compression.VelocityCompressor> COMPRESSOR =
-                ThreadLocal.withInitial(() -> com.velocitypowered.natives.util.Natives.compress.get().create(-1));
+        private static final int MIN_WRITABLE_BYTES = 4096;
 
-        static void deflate(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
-            COMPRESSOR.get().deflate(source, destination);
+        private final Deflater deflater;
+        private final Inflater inflater = new Inflater();
+
+        private JavaCompressor(final int level) {
+            this.deflater = new Deflater(level);
         }
 
-        static void inflate(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
-            COMPRESSOR.get().inflate(source, destination, expectedSize);
+        @Override
+        public void deflate(final ByteBuf source, final ByteBuf destination) {
+            try {
+                deflater.setInput(source.nioBuffer());
+                deflater.finish();
+
+                while (!deflater.finished()) {
+                    destination.ensureWritable(MIN_WRITABLE_BYTES);
+                    final int writerIndex = destination.writerIndex();
+                    destination.writerIndex(writerIndex + deflater.deflate(destination.nioBuffer(writerIndex, destination.writableBytes())));
+                }
+            } finally {
+                deflater.reset();
+            }
+        }
+
+        @Override
+        public void inflate(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
+            try {
+                inflater.setInput(source.nioBuffer());
+                destination.ensureWritable(expectedSize);
+                final int writerIndex = destination.writerIndex();
+                destination.writerIndex(writerIndex + inflater.inflate(destination.nioBuffer(writerIndex, expectedSize)));
+            } finally {
+                inflater.reset();
+            }
+        }
+
+        @Override
+        public boolean requiresMemoryAddress() {
+            return false;
+        }
+    }
+
+    private static final class VelocityNativesCompressor implements Compressor {
+
+        private final VelocityCompressor compressor;
+
+        private VelocityNativesCompressor(final int level) {
+            this.compressor = Natives.compress.get().create(level);
+        }
+
+        @Override
+        public void deflate(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
+            compressor.deflate(source, destination);
+        }
+
+        @Override
+        public void inflate(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
+            compressor.inflate(source, destination, expectedSize);
+        }
+
+        @Override
+        public boolean requiresMemoryAddress() {
+            return compressor.preferredBufferType() == BufferPreference.DIRECT_REQUIRED;
+        }
+    }
+
+    /**
+     * Uses method handles since crumple requires Java 25. The server has to load crumple, which is only possible once.
+     */
+    private static final class CrumpleCompressor implements Compressor {
+
+        private static final Object FACTORY; // Null if crumple uses its Java fallback
+        private static final MethodHandle CREATE;
+        private static final MethodHandle DEFLATE;
+        private static final MethodHandle INFLATE;
+
+        static {
+            try {
+                final Object implementation = Class.forName("io.papermc.crumple.Crumple").getMethod("compress").invoke(null);
+                final Class<?> implementationClass = implementation.getClass();
+                final boolean isNative = (boolean) implementationClass.getMethod("isNative").invoke(implementation);
+                FACTORY = isNative ? implementationClass.getMethod("factory").invoke(implementation) : null;
+
+                final Class<?> factoryClass = Class.forName("io.papermc.crumple.compression.CrumpleCompressorFactory");
+                final Class<?> compressorClass = Class.forName("io.papermc.crumple.compression.CrumpleCompressor");
+                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                CREATE = lookup.findVirtual(factoryClass, "create", MethodType.methodType(compressorClass, int.class))
+                    .asType(MethodType.methodType(Object.class, Object.class, int.class));
+                DEFLATE = lookup.findVirtual(compressorClass, "deflate", MethodType.methodType(void.class, ByteBuf.class, ByteBuf.class))
+                    .asType(MethodType.methodType(void.class, Object.class, ByteBuf.class, ByteBuf.class));
+                INFLATE = lookup.findVirtual(compressorClass, "inflate", MethodType.methodType(void.class, ByteBuf.class, ByteBuf.class, int.class))
+                    .asType(MethodType.methodType(void.class, Object.class, ByteBuf.class, ByteBuf.class, int.class));
+            } catch (final ReflectiveOperationException e) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+
+        private final Object compressor;
+
+        private CrumpleCompressor(final int level) {
+            try {
+                this.compressor = (Object) CREATE.invokeExact(FACTORY, level);
+            } catch (final Throwable t) {
+                throw new IllegalStateException("Failed to create crumple compressor", t);
+            }
+        }
+
+        @Override
+        public void deflate(final ByteBuf source, final ByteBuf destination) throws DataFormatException {
+            try {
+                DEFLATE.invokeExact(compressor, source, destination);
+            } catch (final DataFormatException | RuntimeException | Error e) {
+                throw e;
+            } catch (final Throwable t) {
+                throw new IllegalStateException(t);
+            }
+        }
+
+        @Override
+        public void inflate(final ByteBuf source, final ByteBuf destination, final int expectedSize) throws DataFormatException {
+            try {
+                INFLATE.invokeExact(compressor, source, destination, expectedSize);
+            } catch (final DataFormatException | RuntimeException | Error e) {
+                throw e;
+            } catch (final Throwable t) {
+                throw new IllegalStateException(t);
+            }
+        }
+
+        @Override
+        public boolean requiresMemoryAddress() {
+            return true;
         }
     }
 }
-

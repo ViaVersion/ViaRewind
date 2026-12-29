@@ -36,6 +36,7 @@ public class ViaRewindConfig extends Config implements com.viaversion.viarewind.
     private boolean emulateWorldBorder;
     private boolean alwaysShowOriginalMobName;
     private String worldBorderParticle;
+    private int chunkCompressionLevel;
     private boolean enableOffhand;
     private String offhandCommand;
     private boolean emulateLevitationEffect;
@@ -60,6 +61,7 @@ public class ViaRewindConfig extends Config implements com.viaversion.viarewind.
         emulateWorldBorder = getBoolean("emulate-world-border", true);
         alwaysShowOriginalMobName = getBoolean("always-show-original-mob-name", true);
         worldBorderParticle = getString("world-border-particle", "fireworksSpark");
+        chunkCompressionLevel = getInt("chunk-compression-level", -1);
         enableOffhand = getBoolean("enable-offhand", true);
         offhandCommand = getString("offhand-command", "/offhand");
         emulateLevitationEffect = getBoolean("emulate-levitation-effect", true);
@@ -104,6 +106,11 @@ public class ViaRewindConfig extends Config implements com.viaversion.viarewind.
     @Override
     public String getWorldBorderParticle() {
         return worldBorderParticle;
+    }
+
+    @Override
+    public int getChunkCompressionLevel() {
+        return chunkCompressionLevel;
     }
 
     @Override
