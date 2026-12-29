@@ -779,6 +779,10 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                         wrapper.write(Types.ITEM1_8, null);
                         break;
                     }
+                    if (protocol.getItemRewriter().isTrimmed(book)) {
+                        wrapper.cancel(); // Too large for the packet, the server would lose the data
+                        return;
+                    }
 
                     final CompoundTag tag = book.tag();
                     if (signBook && tag != null && tag.contains("pages")) {
