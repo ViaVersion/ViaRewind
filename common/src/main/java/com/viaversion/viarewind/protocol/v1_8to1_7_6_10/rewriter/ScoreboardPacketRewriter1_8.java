@@ -65,10 +65,7 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                     if (color.isPresent()) {
                         String sidebar = scoreboard.getColorDependentSidebar().get(color.get());
                         if (name.equals(sidebar)) {
-                            final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
-                            sidebarPacket.write(Types.BYTE, (byte) 1);
-                            sidebarPacket.write(Types.STRING, scoreboard.getColorIndependentSidebar());
-                            sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
+                            sendSidebar(wrapper.user(), scoreboard.getColorIndependentSidebar());
                         }
                     }
                 }
@@ -171,6 +168,7 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
             final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
 
             final byte mode = wrapper.passthrough(Types.BYTE);
+            final String previousActiveSidebar = scoreboard.getActiveSidebar(wrapper.user().getProtocolInfo().getUsername());
             if (mode != 0 && !scoreboard.teamExists(team)) {
                 wrapper.cancel();
                 return;
@@ -229,7 +227,6 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 }
             }
             if (mode == 0 || mode == 3 || mode == 4) {
-                byte color = scoreboard.getTeamColor(team).get();
                 String[] entries = wrapper.read(Types.STRING_ARRAY);
                 List<String> entryList = new ArrayList<>();
 
@@ -245,10 +242,7 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                         tracker.checkNametagVisbility(entry);
                         if (entry.equals(username)) {
                             tracker.checkNametagVisibilities();
-                            final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
-                            sidebarPacket.write(Types.BYTE, (byte) 1);
-                            sidebarPacket.write(Types.STRING, scoreboard.getColorIndependentSidebar() == null ? "" : scoreboard.getColorIndependentSidebar());
-                            sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
+                            sendSidebar(wrapper.user(), scoreboard.getActiveSidebar(username));
                         }
                     } else {
                         scoreboard.addPlayerToTeam(entry, team);
@@ -256,12 +250,10 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                         tracker.checkNametagVisbility(entry);
                         if (entry.equals(username)) {
                             tracker.checkNametagVisibilities();
-                        }
-                        if (entry.equals(username) && scoreboard.getColorDependentSidebar().containsKey(color)) {
-                            final PacketWrapper displayObjective = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, wrapper.user());
-                            displayObjective.write(Types.BYTE, (byte) 1);
-                            displayObjective.write(Types.STRING, scoreboard.getColorDependentSidebar().get(color));
-                            displayObjective.scheduleSend(Protocol1_8To1_7_6_10.class);
+                            final String sidebar = scoreboard.getActiveSidebar(username);
+                            if (!sidebar.equals(previousActiveSidebar)) {
+                                sendSidebar(wrapper.user(), sidebar);
+                            }
                         }
                     }
                     entryList.add(entry);
@@ -279,6 +271,6 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
         final PacketWrapper sidebarPacket = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_DISPLAY_OBJECTIVE, user);
         sidebarPacket.write(Types.BYTE, (byte) 1);
         sidebarPacket.write(Types.STRING, objective);
-        sidebarPacket.scheduleSend(Protocol1_8To1_7_6_10.class);
+        sidebarPacket.send(Protocol1_8To1_7_6_10.class); // Directly, the server might change the sidebar right after
     }
 }

@@ -45,6 +45,10 @@ public class ScoreboardTracker extends StoredObject {
     }
 
     public void addPlayerToTeam(String player, String team) {
+        // Players can only be in one team, clients also remove them from the previous one
+        for (List<String> teamPlayers : teams.values()) {
+            teamPlayers.remove(player);
+        }
         teams.computeIfAbsent(team, key -> new ArrayList<>()).add(player);
     }
 
