@@ -18,6 +18,7 @@
 package com.viaversion.viarewind.api.type.item;
 
 import com.viaversion.nbt.io.NBTIO;
+import com.viaversion.nbt.limiter.TagLimiter;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
@@ -42,7 +43,8 @@ public class NBTType extends Type<CompoundTag> {
         ByteBuf compressed = buffer.readSlice(length);
 
         try (GZIPInputStream gzipStream = new GZIPInputStream(new ByteBufInputStream(compressed))) {
-            return NBTIO.reader(CompoundTag.class).named().read(gzipStream);
+            final TagLimiter tagLimiter = TagLimiter.create(TagLimiter.DEFAULT_MAX_BYTES, TagLimiter.DEFAULT_MAX_NESTING_LEVEL);
+            return NBTIO.reader(CompoundTag.class).tagLimiter(tagLimiter).named().read(gzipStream);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
