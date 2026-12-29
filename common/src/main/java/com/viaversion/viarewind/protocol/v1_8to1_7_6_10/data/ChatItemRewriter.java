@@ -27,9 +27,12 @@ import com.viaversion.viaversion.libs.fastutil.objects.Object2IntOpenHashMap;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.ComponentUtil;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.SerializerVersion;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 // TODO move this into a ComponentRewriter
 @Deprecated
@@ -410,6 +413,9 @@ public final class ChatItemRewriter {
             if (obj.get("hoverEvent") instanceof final JsonObject hoverEvent) {
                 handleHoverEvent(itemRewriter, connection, hoverEvent, clientVersion);
             }
+            if (clientVersion == SerializerVersion.V1_7 && obj.get("clickEvent") instanceof final JsonObject clickEvent) {
+                handleClickEvent(clickEvent);
+            }
             if (obj.has("extra")) {
                 toClient(itemRewriter, connection, obj.get("extra"), clientVersion);
             }
@@ -420,6 +426,23 @@ public final class ChatItemRewriter {
             for (JsonElement value : array) {
                 toClient(itemRewriter, connection, value, clientVersion);
             }
+        }
+    }
+
+    private static void handleClickEvent(final JsonObject clickEvent) {
+        if (!(clickEvent.get("action") instanceof final JsonPrimitive action) || !action.getAsString().equals("open_url")) {
+            return;
+        }
+        if (!(clickEvent.get("value") instanceof final JsonPrimitive value)) {
+            return;
+        }
+
+        final String url = value.getAsString();
+        try {
+            if (new URI(url).getScheme() == null) { // 1.7.10 clients crash when clicking on urls without a scheme
+                clickEvent.addProperty("value", "http://" + url);
+            }
+        } catch (final URISyntaxException ignored) { // Clients ignore malformed urls
         }
     }
 
