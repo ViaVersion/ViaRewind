@@ -17,6 +17,7 @@
  */
 package com.viaversion.viarewind.protocol.v1_8to1_7_6_10.rewriter;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.api.type.chunk.BulkChunkType1_7_6;
 import com.viaversion.viarewind.api.type.chunk.ChunkType1_7_6;
@@ -240,8 +241,20 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
 
         protocol.registerClientbound(ClientboundPackets1_8.BLOCK_ENTITY_DATA, wrapper -> {
             wrapper.passthroughAndMap(Types.BLOCK_POSITION1_8, RewindTypes.SHORT_POSITION); // position
-            wrapper.passthrough(Types.UNSIGNED_BYTE); // action
-            wrapper.passthroughAndMap(Types.NAMED_COMPOUND_TAG, RewindTypes.COMPRESSED_NBT); // nbt
+            final short action = wrapper.passthrough(Types.UNSIGNED_BYTE);
+            final CompoundTag tag = wrapper.passthroughAndMap(Types.NAMED_COMPOUND_TAG, RewindTypes.COMPRESSED_NBT);
+
+            if (action == 1 && tag != null) { // Mob spawner
+                // The client crashes when rendering spawners with unknown entities and spawn data
+                final String entityId = tag.getString("EntityId");
+                if ("Guardian".equals(entityId) || "Endermite".equals(entityId)) {
+                    tag.putString("EntityId", "Squid");
+                } else if ("Rabbit".equals(entityId)) {
+                    tag.putString("EntityId", "Chicken");
+                } else if ("ArmorStand".equals(entityId)) {
+                    tag.putString("EntityId", "Zombie");
+                }
+            }
         });
 
         protocol.cancelClientbound(ClientboundPackets1_8.CHANGE_DIFFICULTY);
