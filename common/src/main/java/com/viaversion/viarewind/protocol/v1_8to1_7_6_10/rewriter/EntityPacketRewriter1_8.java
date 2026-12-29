@@ -58,7 +58,9 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
             short gameMode = wrapper.passthrough(Types.UNSIGNED_BYTE);
             final byte dimension = wrapper.passthrough(Types.BYTE);
             wrapper.passthrough(Types.UNSIGNED_BYTE); // Difficulty
-            wrapper.passthrough(Types.UNSIGNED_BYTE); // Max players
+            // 1.7 clients draw a tab list slot for every max player, 60 is what Spigot 1.8 limits it to. Multiples of 256 arrive as 0
+            final short maxPlayers = wrapper.read(Types.UNSIGNED_BYTE);
+            wrapper.write(Types.UNSIGNED_BYTE, maxPlayers <= 0 ? 60 : (short) Math.min(maxPlayers, 60));
             wrapper.passthrough(Types.STRING); // Level type
             wrapper.read(Types.BOOLEAN); // Reduced debug info
 
