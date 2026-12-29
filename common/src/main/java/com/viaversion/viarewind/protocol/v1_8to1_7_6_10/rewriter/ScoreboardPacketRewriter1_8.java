@@ -29,7 +29,6 @@ import com.viaversion.viaversion.protocols.v1_8to1_9.packet.ClientboundPackets1_
 import com.viaversion.viaversion.util.ChatColorUtil;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> {
@@ -168,11 +167,23 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
             final EntityTracker1_8 tracker = wrapper.user().getEntityTracker(protocol);
 
             final byte mode = wrapper.passthrough(Types.BYTE);
-            final String previousActiveSidebar = scoreboard.getActiveSidebar(wrapper.user().getProtocolInfo().getUsername());
-            if (mode != 0 && !scoreboard.teamExists(team)) {
+            final boolean teamExists = scoreboard.teamExists(team);
+            if (mode != 0 && !teamExists) {
                 wrapper.cancel();
                 return;
-            } else if (mode == 0 && scoreboard.teamExists(team)) {
+            }
+
+            final String username = wrapper.user().getProtocolInfo().getUsername();
+            final Optional<String> previousTeam = scoreboard.getTeam(username);
+            final String previousSidebar = scoreboard.getActiveSidebar(username);
+
+            // Players whose nametag visibility might change
+            final List<String> affectedPlayers = new ArrayList<>();
+            if (mode == 1) {
+                affectedPlayers.addAll(scoreboard.getTeamMembers(team));
+                scoreboard.removeTeam(team);
+            } else if (mode == 0 && teamExists) {
+                affectedPlayers.addAll(scoreboard.getTeamMembers(team));
                 scoreboard.removeTeam(team);
 
                 final PacketWrapper removeTeam = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_PLAYER_TEAM, wrapper.user());
@@ -183,19 +194,6 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
 
             if (mode == 0) {
                 scoreboard.addTeam(team);
-            } else if (mode == 1) {
-                final List<String> members = scoreboard.getTeamMembers(team);
-                final String username = wrapper.user().getProtocolInfo().getUsername();
-                final boolean ownTeam = scoreboard.isPlayerInTeam(username, team);
-                scoreboard.removeTeam(team);
-                // Team removed, nametag visibility might have changed
-                for (final String member : members) {
-                    tracker.checkNametagVisbility(member);
-                }
-                if (ownTeam) {
-                    tracker.checkNametagVisibilities();
-                    sendSidebar(wrapper.user(), scoreboard.getActiveSidebar(username));
-                }
             }
 
             if (mode == 0 || mode == 2) {
@@ -206,24 +204,10 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 final String nameTagVisibility = wrapper.read(Types.STRING);
                 final String previousVisibility = scoreboard.getTeamNameTagVisibility(team);
                 scoreboard.setTeamNameTagVisibility(team, nameTagVisibility);
-                byte color = wrapper.read(Types.BYTE);
-                final String username = wrapper.user().getProtocolInfo().getUsername();
-                // Only the team of the player decides which team specific sidebar it sees
-                if (mode == 2 && scoreboard.getTeamColor(team).get() != color && scoreboard.isPlayerInTeam(username, team)) {
-                    final byte previousColor = scoreboard.getTeamColor(team).get();
-                    final String previousSidebar = scoreboard.getColorDependentSidebar().getOrDefault(previousColor, scoreboard.getColorIndependentSidebar());
-                    final String sidebar = scoreboard.getColorDependentSidebar().getOrDefault(color, scoreboard.getColorIndependentSidebar());
-                    if (!Objects.equals(previousSidebar, sidebar)) {
-                        sendSidebar(wrapper.user(), sidebar == null ? "" : sidebar);
-                    }
-                }
-                scoreboard.setTeamColor(team, color);
+                scoreboard.setTeamColor(team, wrapper.read(Types.BYTE));
 
-                // Re-evaluate nametag visibility for all team members when visibility changes
                 if (mode == 2 && !nameTagVisibility.equals(previousVisibility)) {
-                    for (final String member : scoreboard.getTeamMembers(team)) {
-                        tracker.checkNametagVisbility(member);
-                    }
+                    affectedPlayers.addAll(scoreboard.getTeamMembers(team));
                 }
             }
             if (mode == 0 || mode == 3 || mode == 4) {
@@ -231,30 +215,13 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 List<String> entryList = new ArrayList<>();
 
                 for (String entry : entries) {
-                    String username = wrapper.user().getProtocolInfo().getUsername();
-
                     if (mode == 4) {
                         if (!scoreboard.isPlayerInTeam(entry, team)) {
                             continue;
                         }
                         scoreboard.removePlayerFromTeam(entry, team);
-                        // Player left team, nametag visibility may change
-                        tracker.checkNametagVisbility(entry);
-                        if (entry.equals(username)) {
-                            tracker.checkNametagVisibilities();
-                            sendSidebar(wrapper.user(), scoreboard.getActiveSidebar(username));
-                        }
                     } else {
                         scoreboard.addPlayerToTeam(entry, team);
-                        // Player joined team, nametag visibility may change
-                        tracker.checkNametagVisbility(entry);
-                        if (entry.equals(username)) {
-                            tracker.checkNametagVisibilities();
-                            final String sidebar = scoreboard.getActiveSidebar(username);
-                            if (!sidebar.equals(previousActiveSidebar)) {
-                                sendSidebar(wrapper.user(), sidebar);
-                            }
-                        }
                     }
                     entryList.add(entry);
                 }
@@ -263,6 +230,19 @@ public class ScoreboardPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6
                 for (String entry : entryList) {
                     wrapper.write(Types.STRING, entry);
                 }
+                affectedPlayers.addAll(entryList);
+            }
+
+            for (final String player : affectedPlayers) {
+                tracker.checkNametagVisbility(player);
+            }
+            // The own team decides which nametags are hidden for the player and which team specific sidebar it sees
+            if (!previousTeam.equals(scoreboard.getTeam(username))) {
+                tracker.checkNametagVisibilities();
+            }
+            final String sidebar = scoreboard.getActiveSidebar(username);
+            if (!sidebar.equals(previousSidebar)) {
+                sendSidebar(wrapper.user(), sidebar);
             }
         });
     }

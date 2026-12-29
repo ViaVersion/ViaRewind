@@ -137,7 +137,7 @@ public class ScoreboardTracker extends StoredObject {
 
     public void removeObjective(String name) {
         objectives.remove(name);
-        colorDependentSidebar.values().remove(name);
+        colorDependentSidebar.values().removeIf(name::equals);
         if (name.equals(colorIndependentSidebar)) {
             colorIndependentSidebar = null;
         }
