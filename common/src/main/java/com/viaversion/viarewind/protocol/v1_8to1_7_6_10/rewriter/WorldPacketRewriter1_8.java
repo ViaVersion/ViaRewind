@@ -108,6 +108,8 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
                 if (replacedBlock != null) {
                     wrapper.set(Types.INT, 1, replacedBlock.getId() | replacedBlock.getData() << 12);
                 }
+            } else if (id == 1006) { // Door close, 1.7 uses the same effect for opening and closing
+                wrapper.set(Types.INT, 0, 1003);
             }
         });
 
