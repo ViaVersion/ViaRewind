@@ -17,9 +17,12 @@
  */
 package com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ClientboundPackets1_7_2_5;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ServerboundPackets1_7_2_5;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.AbstractProtocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -30,6 +33,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class Protocol1_7_6_10To1_7_2_5 extends AbstractProtocol<ClientboundPackets1_7_2_5, ClientboundPackets1_7_2_5, ServerboundPackets1_7_2_5, ServerboundPackets1_7_2_5> {
+
+    private static final String SKULL_OWNER_TAG = "VV|" + Protocol1_7_6_10To1_7_2_5.class.getSimpleName() + "|SkullOwner";
 
     public Protocol1_7_6_10To1_7_2_5() {
         super(ClientboundPackets1_7_2_5.class, ClientboundPackets1_7_2_5.class, ServerboundPackets1_7_2_5.class, ServerboundPackets1_7_2_5.class);
@@ -51,6 +56,39 @@ public class Protocol1_7_6_10To1_7_2_5 extends AbstractProtocol<ClientboundPacke
                 wrapper.read(Types.STRING); // Data signature
             }
 
+        });
+
+        this.registerClientbound(ClientboundPackets1_7_2_5.CONTAINER_SET_SLOT, wrapper -> {
+            wrapper.passthrough(Types.BYTE); // Window id
+            wrapper.passthrough(Types.SHORT); // Slot
+            handleItemToClient(wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM));
+        });
+
+        this.registerClientbound(ClientboundPackets1_7_2_5.CONTAINER_SET_CONTENT, wrapper -> {
+            wrapper.passthrough(Types.UNSIGNED_BYTE); // Window id
+            for (final Item item : wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM_ARRAY)) {
+                handleItemToClient(item);
+            }
+        });
+
+        this.registerServerbound(ServerboundPackets1_7_2_5.USE_ITEM_ON, wrapper -> {
+            wrapper.passthrough(RewindTypes.U_BYTE_POSITION); // Position
+            wrapper.passthrough(Types.BYTE); // Direction
+            handleItemToServer(wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM));
+        });
+
+        this.registerServerbound(ServerboundPackets1_7_2_5.CONTAINER_CLICK, wrapper -> {
+            wrapper.passthrough(Types.BYTE); // Window id
+            wrapper.passthrough(Types.SHORT); // Slot
+            wrapper.passthrough(Types.BYTE); // Button
+            wrapper.passthrough(Types.SHORT); // Action number
+            wrapper.passthrough(Types.BYTE); // Mode
+            handleItemToServer(wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM));
+        });
+
+        this.registerServerbound(ServerboundPackets1_7_2_5.SET_CREATIVE_MODE_SLOT, wrapper -> {
+            wrapper.passthrough(Types.SHORT); // Slot
+            handleItemToServer(wrapper.passthrough(RewindTypes.COMPRESSED_NBT_ITEM));
         });
 
         this.registerClientbound(ClientboundPackets1_7_2_5.SET_PLAYER_TEAM, wrapper -> {
@@ -81,6 +119,25 @@ public class Protocol1_7_6_10To1_7_2_5 extends AbstractProtocol<ClientboundPacke
                 }
             }
         });
+    }
+
+    private void handleItemToClient(final Item item) {
+        final CompoundTag tag = item == null || item.identifier() != 397 ? null : item.tag();
+        final CompoundTag ownerTag = tag == null ? null : tag.getCompoundTag("SkullOwner");
+        final StringTag nameTag = ownerTag == null ? null : ownerTag.getStringTag("Name");
+        if (nameTag != null) { // Game profiles in items were added in 1.7.6
+            tag.put(SKULL_OWNER_TAG, ownerTag);
+            tag.put("SkullOwner", new StringTag(nameTag.getValue()));
+        }
+    }
+
+    private void handleItemToServer(final Item item) {
+        final CompoundTag tag = item == null ? null : item.tag();
+        final CompoundTag ownerTag = tag == null ? null : tag.getCompoundTag(SKULL_OWNER_TAG);
+        if (ownerTag != null) {
+            tag.remove(SKULL_OWNER_TAG);
+            tag.put("SkullOwner", ownerTag);
+        }
     }
 
     private void removeDashes(final PacketWrapper wrapper) {
