@@ -48,6 +48,7 @@ import java.util.logging.Level;
 import com.viaversion.viarewind.api.minecraft.entitydata.EntityDataTypes1_7_6_10;
 import com.viaversion.viarewind.api.type.RewindTypes;
 import com.viaversion.viarewind.protocol.v1_7_6_10to1_7_2_5.packet.ClientboundPackets1_7_2_5;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
 
@@ -61,6 +62,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
     private final Int2IntMap playerNametagHiderEntities = new Int2IntArrayMap();
 
     private final IntSet mapItemFrames = new IntOpenHashSet();
+    private final Int2IntMap itemFrameRotations = new Int2IntOpenHashMap();
 
     private final List<EntityData> entityData = new ArrayList<>();
 
@@ -98,6 +100,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
             user().get(PlayerSessionStorage.class).getPlayerEquipment().remove(playerId);
         }
         mapItemFrames.remove(entityId);
+        itemFrameRotations.remove(entityId);
 
         vehicles.remove(entityId);
         removeFromVehicle(entityId);
@@ -112,6 +115,7 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         extraHologramIds.clear();
         playerNametagHiderEntities.clear();
         mapItemFrames.clear();
+        itemFrameRotations.clear();
     }
 
     @Override
@@ -369,6 +373,16 @@ public class EntityTracker1_8 extends EntityTrackerBase {
         } else {
             mapItemFrames.remove(entityId);
         }
+    }
+
+    public byte getItemFrameRotation(final int entityId) {
+        // 1.8 has 8 rotation steps instead of 4, except for maps
+        final int rotation = itemFrameRotations.get(entityId);
+        return (byte) (isMapItemFrame(entityId) ? rotation % 4 : rotation % 8 / 2);
+    }
+
+    public void setItemFrameRotation(final int entityId, final int rotation) {
+        itemFrameRotations.put(entityId, rotation);
     }
 
     public boolean isSpectator() {

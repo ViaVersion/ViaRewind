@@ -550,10 +550,9 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
                 }
                 if (metaIndex.getNewType() == EntityDataTypes1_8.BYTE) {
                     if (metaIndex == EntityDataIndex1_7_6_10.ITEM_FRAME_ROTATION) {
-                        // 1.8 has 8 rotation steps instead of 4, except for maps
                         final EntityTracker1_8 tracker = tracker(event.user());
-                        final boolean map = tracker.isMapItemFrame(event.entityId());
-                        entityData.setValue((byte) (map ? (Byte) value % 4 : (Byte) value % 8 / 2));
+                        tracker.setItemFrameRotation(event.entityId(), (Byte) value);
+                        entityData.setValue(tracker.getItemFrameRotation(event.entityId()));
                     } else {
                         entityData.setValue(value);
                     }
@@ -574,7 +573,14 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
             case ITEM:
                 if (metaIndex == EntityDataIndex1_7_6_10.ITEM_FRAME_ITEM) {
                     final EntityTracker1_8 tracker = tracker(event.user());
+                    final byte previousRotation = tracker.getItemFrameRotation(event.entityId());
                     tracker.setMapItemFrame(event.entityId(), value != null && ((Item) value).identifier() == 358);
+
+                    // The server doesn't resend the rotation when only the item changes
+                    final byte rotation = tracker.getItemFrameRotation(event.entityId());
+                    if (rotation != previousRotation && event.dataAtIndex(EntityDataIndex1_7_6_10.ITEM_FRAME_ROTATION.getNewIndex()) == null) {
+                        event.createExtraData(new EntityData(EntityDataIndex1_7_6_10.ITEM_FRAME_ROTATION.getIndex(), EntityDataTypes1_7_6_10.BYTE, rotation));
+                    }
                 }
                 entityData.setValue(protocol.getItemRewriter().handleItemToClient(event.user(), (Item) value));
                 break;
