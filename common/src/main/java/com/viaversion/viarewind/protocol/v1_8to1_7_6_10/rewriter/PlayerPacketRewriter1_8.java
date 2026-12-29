@@ -64,8 +64,11 @@ import java.util.UUID;
 
 public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> {
 
+    private final ComponentRewriter1_8 componentRewriter;
+
     public PlayerPacketRewriter1_8(Protocol1_8To1_7_6_10 protocol) {
         super(protocol);
+        this.componentRewriter = new ComponentRewriter1_8(protocol);
     }
 
     @Override
@@ -80,6 +83,7 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
                 return;
             }
 
+            componentRewriter.processText(wrapper.user(), json);
             ChatItemRewriter.toClient(protocol.getItemRewriter(), wrapper.user(), json, SerializerVersion.V1_7);
             List<JsonObject> splitComponents = ChatNewlineRewriter.splitChatComponentByNewline(json);
 
