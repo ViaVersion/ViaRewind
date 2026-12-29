@@ -148,10 +148,18 @@ public class EntityTracker1_8 extends EntityTrackerBase {
     }
 
     protected void startSneaking() {
+        sendPlayerCommand(0);
+    }
+
+    public void stopSneaking() {
+        sendPlayerCommand(1);
+    }
+
+    private void sendPlayerCommand(final int action) {
         try {
             final PacketWrapper entityAction = PacketWrapper.create(ServerboundPackets1_7_2_5.PLAYER_COMMAND, user());
             entityAction.write(Types.VAR_INT, this.clientEntityId()); // Entity id
-            entityAction.write(Types.VAR_INT, 0); // Action id
+            entityAction.write(Types.VAR_INT, action); // Action id
             entityAction.write(Types.VAR_INT, 0); // Jump boost
 
             entityAction.sendToServer(Protocol1_8To1_7_6_10.class);

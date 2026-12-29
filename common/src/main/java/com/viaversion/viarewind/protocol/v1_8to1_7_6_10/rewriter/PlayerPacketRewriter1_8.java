@@ -416,6 +416,10 @@ public class PlayerPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10>
             if (tracker.spectatingClientEntityId != entityId) {
                 tracker.setSpectating(entityId);
             }
+            if (entityId == tracker.clientEntityId()) {
+                // The client doesn't know about the sneaking sent to leave the entity and would never stop it
+                tracker.stopSneaking();
+            }
         });
 
         protocol.registerClientbound(ClientboundPackets1_8.SET_TITLES, null, wrapper -> {
