@@ -163,7 +163,7 @@ public class VirtualHologramEntity {
     }
 
     private void sendHeadYaw() {
-        // The body follows the head, for riding entities the one of the vehicle is used
+        // The body follows the head. Riders use the body of their vehicle, which is why the bat is needed: squids ignore their head
         for (final int id : entityIds) {
             final PacketWrapper entityHeadLook = PacketWrapper.create(ClientboundPackets1_7_2_5.ROTATE_HEAD, user);
 
@@ -186,9 +186,9 @@ public class VirtualHologramEntity {
                 return baseOffset + (0.9875 * 2);
             }
         } else if (currentState == State.ZOMBIE_NO_GRAVITY) {
-            // 1.7 ride stack offset sum: Squid (0.95 * 0.75) + Zombie (1.8 * 0.75) = 2.0625
-            // By starting at -2.0625, we zero out the 1.7 passenger height so we can apply 1.8's offsets.
-            double baseOffset = -2.0625;
+            // 1.7 ride stack offset sum: Squid (0.95 * 0.75) + Bat (0.9 * 0.75) + Zombie (1.8 * 0.75) = 2.7375
+            // By starting at -2.7375, we zero out the 1.7 passenger height so we can apply 1.8's offsets.
+            double baseOffset = -2.7375;
 
             if (marker) {
                 // 1.8 Marker ArmorStand height is 0.0 -> mounted offset 0.0
@@ -304,18 +304,21 @@ public class VirtualHologramEntity {
 
             entityIds = new int[]{entityId};
         } else if (currentState == State.ZOMBIE_NO_GRAVITY || currentState == State.HOLOGRAM) {
-            final int[] entityIds = {entityId, additionalEntityId()};
+            final List<EntityData> vehicleEntityData = new ArrayList<>();
+            vehicleEntityData.add(new EntityData(0, EntityDataTypes1_8.BYTE, (byte) 32));
 
-            final List<EntityData> squidEntityData = new ArrayList<>();
-            squidEntityData.add(new EntityData(0, EntityDataTypes1_8.BYTE, (byte) 32));
-
+            final int[] entityIds;
             if (currentState == State.HOLOGRAM) {
+                entityIds = new int[]{entityId, additionalEntityId()};
                 spawnEntity(entityIds[0], EntityTypes1_8.EntityType.HORSE.getId(), locX, locY + (getOffset() + 0.68), locZ, new ArrayList<>());
             } else {
+                // The squid isn't affected by gravity, the bat in between turns the body
+                entityIds = new int[]{entityId, additionalEntityId(), Integer.MIN_VALUE + entityId};
                 spawnEntity(entityIds[0], EntityTypes1_8.EntityType.ZOMBIE.getId(), locX, locY, locZ, new ArrayList<>());
+                spawnEntity(entityIds[2], EntityTypes1_8.EntityType.BAT.getId(), locX, locY, locZ, vehicleEntityData);
             }
 
-            spawnEntity(entityIds[1], EntityTypes1_8.EntityType.SQUID.getId(), locX, locY + getOffset(), locZ, squidEntityData);
+            spawnEntity(entityIds[1], EntityTypes1_8.EntityType.SQUID.getId(), locX, locY + getOffset(), locZ, vehicleEntityData);
 
             this.entityIds = entityIds;
         }
@@ -338,18 +341,22 @@ public class VirtualHologramEntity {
 
         if (currentState == State.ZOMBIE) {
             updateLocation();
+        } else if (currentState == State.ZOMBIE_NO_GRAVITY) {
+            attachEntity(entityIds[2], entityIds[1]);
+            attachEntity(entityIds[0], entityIds[2]);
+            sendHeadYaw();
         } else {
-            final PacketWrapper attach = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_ENTITY_LINK, user);
-            attach.write(Types.INT, entityIds[0]);
-            attach.write(Types.INT, entityIds[1]);
-            attach.write(Types.BOOLEAN, false);
-
-            attach.send(Protocol1_8To1_7_6_10.class);
-
-            if (currentState == State.ZOMBIE_NO_GRAVITY) {
-                sendHeadYaw();
-            }
+            attachEntity(entityIds[0], entityIds[1]);
         }
+    }
+
+    private void attachEntity(final int passenger, final int vehicle) {
+        final PacketWrapper attach = PacketWrapper.create(ClientboundPackets1_7_2_5.SET_ENTITY_LINK, user);
+        attach.write(Types.INT, passenger);
+        attach.write(Types.INT, vehicle);
+        attach.write(Types.BOOLEAN, false);
+
+        attach.send(Protocol1_8To1_7_6_10.class);
     }
 
     private void sendEquipment() {
