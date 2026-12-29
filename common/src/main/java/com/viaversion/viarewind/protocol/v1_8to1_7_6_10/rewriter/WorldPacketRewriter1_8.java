@@ -249,8 +249,10 @@ public class WorldPacketRewriter1_8 extends RewriterBase<Protocol1_8To1_7_6_10> 
             if (action == 1 && tag != null) { // Mob spawner
                 // The client crashes when rendering spawners with unknown entities and spawn data
                 final String entityId = tag.getString("EntityId");
-                if ("Guardian".equals(entityId) || "Endermite".equals(entityId)) {
+                if ("Guardian".equals(entityId)) {
                     tag.putString("EntityId", "Squid");
+                } else if ("Endermite".equals(entityId)) {
+                    tag.putString("EntityId", "Silverfish");
                 } else if ("Rabbit".equals(entityId)) {
                     tag.putString("EntityId", "Chicken");
                 } else if ("ArmorStand".equals(entityId)) {

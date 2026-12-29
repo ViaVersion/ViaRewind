@@ -499,7 +499,7 @@ public class EntityPacketRewriter1_8 extends VREntityRewriter<ClientboundPackets
     protected void registerRewrites() {
         // Handle new entities
         mapEntityTypeWithData(EntityType.GUARDIAN, EntityType.SQUID).plainName();
-        mapEntityTypeWithData(EntityType.ENDERMITE, EntityType.SQUID).plainName();
+        mapEntityTypeWithData(EntityType.ENDERMITE, EntityType.SILVERFISH).plainName();
         mapEntityTypeWithData(EntityType.RABBIT, EntityType.CHICKEN).plainName();
 
         // Entity data rewrite
