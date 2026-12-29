@@ -619,7 +619,7 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
                 break;
             case OPTIONAL_BLOCK_STATE:
                 event.cancel();
-                event.createExtraData(new EntityData(metaIndex.getIndex(), EntityDataTypes1_8.SHORT, ((Integer) value).shortValue()));
+                event.createExtraData(new EntityData(metaIndex.getIndex(), EntityDataTypes1_8.SHORT, (short) handleBlockState((Integer) value)));
                 break;
             case VAR_INT:
                 if (metaIndex.getOldType() == EntityDataTypes1_8.BYTE) {
@@ -629,7 +629,7 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
                     entityData.setValue(((Integer) value).shortValue());
                 }
                 if (metaIndex.getOldType() == EntityDataTypes1_8.INT) {
-                    entityData.setValue(value);
+                    entityData.setValue(metaIndex == EntityDataIndex1_9.ABSTRACT_MINECART_BLOCK ? handleBlockState((Integer) value) : value);
                 }
                 break;
             case FLOAT:
@@ -660,6 +660,11 @@ public class EntityPacketRewriter1_9 extends VREntityRewriter<ClientboundPackets
                 event.cancel();
                 break;
         }
+    }
+
+    private int handleBlockState(final int blockState) {
+        final IdAndData replacedBlock = protocol.getItemRewriter().handleBlock(blockState & 0xFFF, blockState >> 12 & 0xF);
+        return replacedBlock != null ? replacedBlock.getId() | replacedBlock.getData() << 12 : blockState;
     }
 
     @Override
